@@ -69,7 +69,9 @@ async function webkit() {
 /** Start the application and talk to its WebView2 the way developer tools do. */
 async function webview2() {
   const port = 9300 + (process.pid % 200);
-  const app = spawn(program, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
+  // Whoever calls may have switches of their own, for a machine without a graphics card for instance.
+  const switches = [process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, `--remote-debugging-port=${port}`].filter(Boolean).join(' ');
+  const app = spawn(program, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: switches } });
   const browser = await until('the start of the application', () => playwright().chromium.connectOverCDP(`http://127.0.0.1:${port}`), 60);
   const page = await until('the page', () => browser.contexts()[0]?.pages()[0], 30);
   return {
