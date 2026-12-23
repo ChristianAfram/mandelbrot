@@ -126,6 +126,8 @@ export class Interface {
     });
     surface.addEventListener('wheel', () => { this.touched = true; }, { passive: true });
     window.addEventListener('keydown', (e) => this.key(e));
+    // Only text has a use for the web view's own menu.
+    if (platform.desktop) window.addEventListener('contextmenu', (e) => { if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault(); });
     window.addEventListener('keyup', (e) => app.controls.key(e, false));
     platform.onFullscreen = () => {
       if (!platform.fullscreen && app.cinema) this.cinema(false);
@@ -279,6 +281,8 @@ export class Interface {
   private key(e: KeyboardEvent): void {
     const { app } = this;
     app.stir();
+    // The web view would reload, print or search the page.
+    if (platform.desktop && (/^F[357]$/.test(e.key) || (e.ctrlKey && /^[fgprs]$/i.test(e.key)))) e.preventDefault();
     const at = e.target instanceof HTMLElement ? e.target : document.body;
     if (app.studio.job) {
       // Nothing but the card's own buttons; Escape must never throw work away.

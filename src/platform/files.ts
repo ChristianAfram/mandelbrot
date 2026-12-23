@@ -3,7 +3,7 @@
 import type { Tauri } from './native';
 
 export interface Sink {
-  /** The name the file really got. */
+  /** The name of the file. It can turn out to be another one once the file is finished. */
   readonly name: string;
   write(bytes: Uint8Array): Promise<void>;
   /** The file is complete. */
@@ -109,10 +109,11 @@ export async function createOnDesktop({ invoke }: Tauri['core'], name: string, k
   const file = await invoke<{ id: number; name: string } | null>('save_as', { name, kind });
   if (!file) return null;
   const { id } = file;
+  let { name: called } = file;
   return {
-    name: file.name,
+    get name() { return called; },
     write: (bytes) => invoke('write', bytes, { headers: { file: String(id) } }),
-    finish: () => invoke('finish', { id }),
+    finish: async () => { called = await invoke<string>('finish', { id }); },
     discard: () => invoke('discard', { id }),
     reveal: () => void invoke('reveal', { id }).catch(() => {}),
   };

@@ -37,6 +37,10 @@ try {
     if (app.studio.job) return;
     if (note === null || !app.goTo(note)) app.onMessage?.('This file does not say where it was taken.');
   });
+  // Hours of work should not end with a slip of the finger.
+  window.addEventListener('beforeunload', (e) => {
+    if (app.studio.job) e.preventDefault();
+  });
   // The desktop application wants to know whether its window works.
   let since = 0;
   const watch = (now: number): void => {

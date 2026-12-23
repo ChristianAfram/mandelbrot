@@ -41,6 +41,8 @@ impl Start {
     pub fn end(&self) {
         *self.settled.lock().unwrap() = true;
     }
+
+    pub fn renew(&self) {}
 }
 
 #[cfg(target_os = "linux")]
@@ -113,12 +115,37 @@ impl Start {
             }
         }
     }
+
+    /// Somebody has started the application a second time. That start is over already, but
+    /// it has left a note of its own, which would count as a failure.
+    pub fn renew(&self) {
+        let settled = self.settled.lock().unwrap();
+        if let Some(note) = &self.note {
+            note.write(*settled);
+        }
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::note::Note;
+    use super::Start;
     use std::fs;
+    use std::sync::Mutex;
+
+    #[test]
+    fn a_second_start_does_not_count_as_a_failure() {
+        let dir = std::env::temp_dir().join(format!("infinite-mandelbrot-{}-second", std::process::id()));
+        let file = dir.join("start");
+        let read = || Note::read(file.clone(), 3);
+        let first = Start { note: Some(read()), settled: Mutex::new(false) };
+        first.end();
+        // The second one notes that it has begun, and leaves at once.
+        read().write(false);
+        first.renew();
+        assert_eq!(read().way, 0);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_failed_start_leads_to_the_next_way() {
