@@ -126,7 +126,8 @@ export class Governor {
     }, 3);
   }
 
-  private poll(): void {
+  /** Learn from whatever the GPU has finished. */
+  poll(): void {
     const { gl } = this;
     while (this.frames.length > 0) {
       const f = this.frames[0]!;
@@ -181,6 +182,11 @@ export class Governor {
     if (work > 0) this.learn(Math.max(unit, 1e-3) / 1e6, unit * w);
   }
 
+  /** Submissions the GPU has not finished yet. */
+  get inFlight(): number {
+    return this.frames.length;
+  }
+
   /**
    * Set the budget of the next frame.
    * @param moving true while the picture has to stay fluid
@@ -188,7 +194,11 @@ export class Governor {
   plan(moving: boolean): void {
     const target = this.refresh * (moving ? 0.62 : 1.5);
     // Slow hardware still has to make progress: grant a share of the draw time.
-    const allow = Math.max(target - this.drawMs, this.drawMs * (moving ? 0.5 : 1.5), 2);
+    this.grant(Math.max(target - this.drawMs, this.drawMs * (moving ? 0.5 : 1.5), 2));
+  }
+
+  /** Set the next budget so that it takes about `allow` milliseconds. */
+  grant(allow: number): void {
     const wanted = this.unit > 0 ? allow / this.unit : this.budget;
     this.budget = Math.min(6e8, Math.max(4e5, Math.min(wanted, this.budget * 1.35)));
     if (this.frames.length > 2) this.budget = Math.max(4e5, this.budget * 0.5);
