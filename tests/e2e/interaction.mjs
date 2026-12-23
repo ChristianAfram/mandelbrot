@@ -70,10 +70,14 @@ await page.waitForTimeout(120);
 await page.mouse.up();
 await page.waitForTimeout(300);
 check('a drag that has come to rest does not slide on', distance(await where(), 460, 280) < 0.01);
+// However long each of them takes to be drawn here, these events carry the times of a quick hand.
 await page.mouse.move(300, 250);
-await page.mouse.down();
-for (let k = 1; k <= 8; k++) await page.mouse.move(300 + 12 * k, 250);
-await page.mouse.up();
+const hand = await context.newCDPSession(page);
+const moment = Date.now() / 1000;
+const send = (type, x, ms) => hand.send('Input.dispatchMouseEvent', { type, x, y: 250, button: 'left', buttons: 1, clickCount: 1, timestamp: moment + ms / 1000 });
+await send('mousePressed', 300, 0);
+for (let k = 1; k <= 8; k++) await send('mouseMoved', 300 + 12 * k, 12 * k);
+await send('mouseReleased', 396, 104);
 const thrown = await where();
 await page.waitForTimeout(250);
 const sliding = await where();
