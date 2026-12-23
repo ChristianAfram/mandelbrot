@@ -9,7 +9,7 @@ import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { help, type ArriveArgs, type OrbitArgs, type OrbitData } from '../../src/math/assist';
-import { cparse, crescale, type CPoint } from '../../src/math/bigfixed';
+import { cparse, cpoint, crescale, type CPoint } from '../../src/math/bigfixed';
 import { escapeExact } from '../../src/math/escape';
 import { arrive, solveNucleus } from '../../src/math/nucleus';
 import { ReferenceOrbit } from '../../src/math/orbit';
@@ -69,7 +69,8 @@ class Core {
   }
 
   async arrive({ center: c, period, bits, long }: ArriveArgs) {
-    return readArrival(await this.text('arrive', hex(c.re), hex(c.im), period, c.prec, bits, Number(long)));
+    const text = await this.text('arrive', hex(c.re), hex(c.im), period, c.prec, bits, Number(long));
+    return text === 'gone' ? null : readArrival(text);
   }
 
   close(): void {
@@ -162,7 +163,7 @@ describe.skipIf(!existsSync(PROGRAM))('native core', () => {
   it('takes the same Newton steps', async () => {
     for (const s of deep.filter((d) => d.guide!.period < 7000)) {
       const { center, period } = s.guide!;
-      // Inside the minibrot: a point that escapes on the way would grow without bounds.
+      // Inside the minibrot, where the orbit stays bounded.
       const start = beside(center, center.prec - 40);
       for (const [bits, long] of [[44, false], [60, true], [90, true], [center.prec, true]] as const) {
         const args = { center: start, period, bits, long };
@@ -170,6 +171,14 @@ describe.skipIf(!existsSync(PROGRAM))('native core', () => {
       }
     }
   }, 300_000);
+
+  it('gives up on a point that escapes instead of doubling its digits forever', async () => {
+    for (const long of [false, true]) {
+      const args = { center: cpoint(0.4, 0.4, 256), period: 1_000_000, bits: 90, long };
+      expect(complete(arrive(args))).toBeNull();
+      expect(await core.arrive(args)).toBeNull();
+    }
+  });
 
   it('finds the same nuclei when the solver relies on it', async () => {
     const { center, period } = deep[2]!.guide!;

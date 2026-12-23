@@ -51,8 +51,9 @@ export class DesktopCore implements NativeCore {
     this.api.invoke(command, args).catch((e: unknown) => console.error(`${command}: ${String(e)}`));
   }
 
-  async arrive({ center, period, bits, long }: ArriveArgs): Promise<Arrival> {
-    return readArrival(await this.api.invoke<string>('arrive', { ...DesktopCore.coordinates(center), period, bits, long }));
+  async arrive({ center, period, bits, long }: ArriveArgs): Promise<Arrival | null> {
+    const text = await this.api.invoke<string | null>('arrive', { ...DesktopCore.coordinates(center), period, bits, long });
+    return text === null ? null : readArrival(text);
   }
 
   async orbit({ center, period, length }: OrbitArgs): Promise<OrbitData> {

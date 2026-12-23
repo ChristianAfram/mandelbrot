@@ -26,8 +26,8 @@ interface Step {
   log2: number;
 }
 
-/** Follow z and z′ over one period. */
-export function* arrive({ center, period, bits, long }: ArriveArgs): Task<Arrival> {
+/** Follow z and z′ over one period. Null if the point escapes on the way. */
+export function* arrive({ center, period, bits, long }: ArriveArgs): Task<Arrival | null> {
   const { re: cr, im: ci, prec } = center;
   const sh = BigInt(prec);
   const sh1 = BigInt(prec - 1);
@@ -61,6 +61,7 @@ export function* arrive({ center, period, bits, long }: ArriveArgs): Task<Arriva
     zi = ((zr * zi) >> sh1) + ci;
     zr = t + cr;
     z.set(zr, zi);
+    if (z.gone) return null;
   }
   return { zr, zi, Dr, Di, De, x: D.x, y: D.y, e: D.e };
 }
@@ -73,7 +74,9 @@ export function* arrive({ center, period, bits, long }: ArriveArgs): Task<Arriva
 function* newtonStep(c: CPoint, period: number, prec: number, bits: number): Task<Step | null> {
   const long = bits > DOUBLE_BITS;
   const args = { center: crescale(c, prec), period, bits, long };
-  const { zr, zi, x, y, e, ...D } = help.assistant ? yield* wait(help.assistant.arrive(args)) : yield* arrive(args);
+  const arrival = help.assistant ? yield* wait(help.assistant.arrive(args)) : yield* arrive(args);
+  if (!arrival) return null;
+  const { zr, zi, x, y, e, ...D } = arrival;
   let { Dr, Di, De } = D;
   if (!long) {
     // The mantissas of the double are as good as any other integers.

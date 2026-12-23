@@ -11,6 +11,8 @@ pub const ZERO_EXP: i32 = -(1 << 29);
 const TOP: usize = 62;
 /// Down to here the truncated value still has all 53 bits of a double.
 const PLAIN: f64 = 1.0 / 512.0;
+/// An orbit this far out never comes back: 2^64.
+const GONE: f64 = 18446744073709551616.0;
 
 /// Fixed point with `prec` fractional bits to mantissa and exponent.
 pub fn float_exp(v: &Int, prec: usize) -> FloatExp {
@@ -58,6 +60,11 @@ impl Narrow {
         let e = if top > TINY_LOG2 { 0 } else { top };
         let at = |f: FloatExp| if f.m == 0.0 || e - f.e > 1000 { 0.0 } else { f.m * exp2(f.e - e) };
         (self.x, self.y, self.e) = (at(a), at(b), e);
+    }
+
+    /// The orbit has escaped for good. From here on its digits would double with every step.
+    pub fn gone(&self) -> bool {
+        self.x.abs() + self.y.abs() > GONE
     }
 }
 

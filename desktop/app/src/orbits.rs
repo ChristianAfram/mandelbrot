@@ -1,6 +1,5 @@
 //! The native core, as seen from the page. The other end is src/platform/native.ts.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,14 +53,14 @@ pub async fn whole(library: Shared<'_>, re: String, im: String, prec: usize, per
 
 /// The loop of a Newton step. The answer reads "zr zi Dr Di De x y e".
 #[tauri::command]
-pub async fn arrive(re: String, im: String, prec: usize, period: u64, bits: usize, long: bool) -> Result<String, String> {
+pub async fn arrive(re: String, im: String, prec: usize, period: u64, bits: usize, long: bool) -> Result<Option<String>, String> {
     let (re, im) = (number(&re)?, number(&im)?);
     heavy(move || {
-        let a = deepcore::nucleus::arrive(&re, &im, period, prec, bits, long, &AtomicBool::new(false)).ok_or("interrupted")?;
+        let a = deepcore::nucleus::arrive(&re, &im, period, prec, bits, long)?;
         let d = &a.derivative;
-        Ok(format!("{} {} {} {} {} {:?} {:?} {}", a.zr.to_hex(), a.zi.to_hex(), a.dr.to_hex(), a.di.to_hex(), a.de, d.x, d.y, d.e))
+        Some(format!("{} {} {} {} {} {:?} {:?} {}", a.zr.to_hex(), a.zi.to_hex(), a.dr.to_hex(), a.di.to_hex(), a.de, d.x, d.y, d.e))
     })
-    .await?
+    .await
 }
 
 #[derive(Serialize)]

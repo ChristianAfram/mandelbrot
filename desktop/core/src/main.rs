@@ -11,7 +11,6 @@
 //! Coordinates are hexadecimal integers in units of 2^-prec.
 
 use std::io::{BufRead, Write};
-use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use deepcore::{escape::escape_exact, float::log2, int::Int, nucleus::arrive, orbit::{Cursor, Orbit}};
@@ -51,7 +50,9 @@ fn answer(line: &str) -> Option<Vec<Vec<u8>>> {
             Some(vec![o.whole()])
         }
         ("arrive", &[period, prec, bits, long]) => {
-            let a = arrive(&re, &im, period as u64, prec, bits, long != 0, &AtomicBool::new(false))?;
+            let Some(a) = arrive(&re, &im, period as u64, prec, bits, long != 0) else {
+                return Some(vec![b"gone".to_vec()]);
+            };
             let d = &a.derivative;
             Some(vec![format!("{} {} {} {} {} {:?} {:?} {}", a.zr.to_hex(), a.zi.to_hex(), a.dr.to_hex(), a.di.to_hex(), a.de, d.x, d.y, d.e).into_bytes()])
         }
