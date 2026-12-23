@@ -1,7 +1,7 @@
 /**
  * Turns finds of make-atlas.ts into the atlas that ships with the application.
  *
- *   npx tsx scripts/pick-atlas.ts finds.jsonl picks.json
+ *   npx tsx scripts/pick-atlas.ts finds.jsonl picks.json [output.json]
  *
  * picks.json lists the chosen places in order: { "seed": 27, "name": "…" }, or for
  * places known by their coordinates { "re": "…", "im": "…", "magnification": 1e6,
@@ -31,7 +31,7 @@ interface Pick {
   roll?: number;
 }
 
-const [finds, picks] = process.argv.slice(2) as [string, string];
+const [finds, picks, out = new URL('../src/app/atlas/places.json', import.meta.url)] = process.argv.slice(2) as [string, string, string?];
 const found = readFileSync(finds, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as FoundPlace);
 
 const atlas: StoredSpot[] = (JSON.parse(readFileSync(picks, 'utf8')) as Pick[]).map((p) => {
@@ -47,6 +47,5 @@ const atlas: StoredSpot[] = (JSON.parse(readFileSync(picks, 'utf8')) as Pick[]).
   return store({ name: p.name, center: at.center, radiusLog2, roll: p.roll ?? 0, guide: null });
 });
 
-const out = new URL('../src/app/atlas/places.json', import.meta.url);
 writeFileSync(out, `${JSON.stringify(atlas, null, 1)}\n`);
 console.log(`${atlas.length} places`);
