@@ -1,0 +1,328 @@
+/**
+ * The engine: owns the WebGL context and runs one frame after another.
+ *
+ *   camera → plan tiles → iterate within budget → adapt exposure → paint
+ *
+ * Nothing in here blocks. Orbits arrive from a worker, GPU results arrive through
+ * fences, and whatever is missing is shown as the best coarser data available.
+ */
+
+import { Compositor, type Look } from './gpu/compositor';
+import { createTarget, GpuError, Program, type GL } from './gpu/gl';
+import { Governor } from './gpu/governor';
+import { Strategy, TileIterator } from './gpu/iterator';
+import { PALETTES, type Palette } from './gpu/palettes';
+import { Camera, type View } from './view/camera';
+import { Exposure } from './view/exposure';
+import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
+import { References } from './view/references';
+import { ComputeClient } from './worker/client';
+
+export type QualityId = 'draft' | 'balanced' | 'high' | 'ultra';
+
+export const QUALITIES: Record<QualityId, { name: string; note: string; detail: Detail; maxDpr: number }> = {
+  draft: { name: 'Draft', note: 'Fastest, slightly soft', detail: { floor: 0.5, ceiling: 1 }, maxDpr: 1 },
+  balanced: { name: 'Balanced', note: 'Sharp, supersampled at rest', detail: { floor: 0.71, ceiling: 2.1 }, maxDpr: 1.5 },
+  high: { name: 'High', note: 'Supersampled up to 8 times', detail: { floor: 1, ceiling: 2.9 }, maxDpr: 2 },
+  ultra: { name: 'Ultra', note: 'Supersampled up to 16 times', detail: { floor: 1.41, ceiling: 4 }, maxDpr: 2 },
+};
+
+export interface EngineEvents {
+  /** After the camera moved, before anything is drawn. */
+  frame?: (dt: number, now: number) => void;
+  /** Fatal graphics problem. */
+  failure?: (message: string) => void;
+}
+
+const DEFAULT_LOOK: Look = {
+  base: 0, spread: 1, cycles: 0.3, phase: 0.06, glow: 1, relief: 0.55, haze: 1,
+  interior: 0.35, bloom: 0.5, exposure: 1, vignette: 1, fade: 1, lightAngle: 2.2,
+};
+
+export class Engine {
+  readonly camera = new Camera();
+  readonly compute = new ComputeClient();
+  readonly exposure = new Exposure();
+  readonly look: Look = { ...DEFAULT_LOOK };
+  readonly events: EngineEvents = {};
+
+  gl!: GL;
+  iterator!: TileIterator;
+  refs!: References;
+  pyramid!: Pyramid;
+  compositor!: Compositor;
+  governor!: Governor;
+
+  palette: Palette = PALETTES[0]!;
+  quality: QualityId = 'balanced';
+  /** Point of attention, CSS px from the centre, y up. */
+  readonly attention = { x: 0, y: 0 };
+  /** 0..1, how fast autonomous motion may go right now. */
+  pace = 1;
+  /** Palette cycles per second; 0 keeps still pictures perfectly still. */
+  drift = 0;
+  fps = 60;
+  /** Largest iteration limit of any tile in the current view. */
+  private restless = true;
+  private lost = false;
+  private lastFrame = 0;
+  private lastMotion = 0;
+  private lastSurvey = 0;
+  private motionScale = 1;
+  private sceneScale = 1;
+  private strain = 0;
+  private stopped = false;
+
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.boot();
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      try {
+        this.boot();
+        this.lost = false;
+        this.touch();
+      } catch (error) {
+        this.fail(error);
+      }
+    });
+  }
+
+  private boot(): void {
+    const gl = this.canvas.getContext('webgl2', {
+      alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
+    });
+    if (!gl) throw new GpuError('This browser does not offer WebGL2.');
+    this.gl = gl;
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const make = (label: string, vert: string, frag: string): Program => new Program(gl, label, vert, frag, parallel);
+
+    // Room for one screen at the finest density plus the levels around it.
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const area = Math.max(screen.width * screen.height, window.innerWidth * window.innerHeight) * dpr * dpr;
+    const maxSide = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    const cols = Math.floor(maxSide / TILE);
+    const need = Math.min(768, Math.max(224, (area * 2.9 ** 2 * 1.9) / TILE ** 2));
+    const rows = Math.min(cols, Math.ceil(need / cols));
+    const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
+
+    this.refs = new References(gl, this.compute, 96 * 2 ** 20);
+    this.compositor = new Compositor(gl, samples, TILE - 4, make);
+    this.iterator = new TileIterator(gl, TILE, 16, samples, make);
+    this.pyramid = new Pyramid(this.iterator, this.refs, cols, rows);
+    this.governor = new Governor(gl);
+    this.compositor.setPalette(this.palette, true);
+    this.sceneScale = 0;
+    this.resize();
+  }
+
+  /** Match the canvas to its CSS size. */
+  resize(): void {
+    const cssW = Math.max(1, this.canvas.clientWidth || window.innerWidth);
+    const cssH = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    const dpr = Math.min(QUALITIES[this.quality].maxDpr, window.devicePixelRatio || 1);
+    const w = Math.round(cssW * dpr);
+    const h = Math.round(cssH * dpr);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+      this.sceneScale = 0;
+    }
+    this.camera.resize(cssW, cssH);
+    // Never ask for more texels than the atlas can hold.
+    const { floor, ceiling } = QUALITIES[this.quality].detail;
+    const fit = Math.sqrt((0.5 * this.pyramid.capacity * TILE * TILE) / (w * h));
+    this.pyramid.detail = { floor: Math.min(floor, fit / 2), ceiling: Math.max(Math.min(ceiling, fit), Math.min(floor, fit / 2)) };
+    this.touch();
+  }
+
+  setQuality(q: QualityId): void {
+    this.quality = q;
+    this.resize();
+  }
+
+  setPalette(p: Palette): void {
+    this.palette = p;
+    this.compositor.setPalette(p);
+    this.touch();
+  }
+
+  /** Something changed: keep drawing for a moment. */
+  touch(): void {
+    this.restless = true;
+  }
+
+  /** The user or the autopilot is moving the camera. */
+  stir(): void {
+    this.lastMotion = performance.now();
+    this.restless = true;
+  }
+
+  start(): void {
+    this.lastFrame = performance.now();
+    requestAnimationFrame(this.loop);
+  }
+
+  stop(): void {
+    this.stopped = true;
+  }
+
+  private fail(error: unknown): void {
+    this.stopped = true;
+    this.events.failure?.(error instanceof Error ? error.message : String(error));
+  }
+
+  private readonly loop = (now: number): void => {
+    if (this.stopped) return;
+    requestAnimationFrame(this.loop);
+    try {
+      this.frame(now);
+    } catch (error) {
+      if (!this.gl.isContextLost()) this.fail(error);
+    }
+  };
+
+  /** The camera's view in pixels of the internal render target. */
+  renderView(v: View): View {
+    const k = (this.canvas.width * this.sceneScale) / this.camera.w;
+    return { center: v.center, scale: v.scale + Math.log2(k), roll: v.roll, w: v.w * k, h: v.h * k };
+  }
+
+  get moving(): boolean {
+    return performance.now() - this.lastMotion < 160;
+  }
+
+  private frame(now: number): void {
+    const elapsed = now - this.lastFrame;
+    this.lastFrame = now;
+    if (this.lost || elapsed <= 0) return;
+    const dt = Math.min(0.1, elapsed / 1000);
+    this.fps += (1000 / elapsed - this.fps) * 0.05;
+    const { camera, pyramid, iterator, governor, compositor } = this;
+    governor.tick(now);
+
+    this.events.frame?.(dt, now);
+    camera.update(dt, this.pace);
+    if (camera.moving) this.stir();
+    const moving = this.moving;
+    this.adaptResolution(moving, dt);
+
+    iterator.poll();
+    const view = this.renderView(camera.view);
+    const k = view.w / camera.w;
+    const soon = moving ? this.renderView(camera.predict(0.28)) : view;
+    const later = moving ? this.renderView(camera.predict(1.1)) : view;
+
+    let work = 0;
+    let mark: WebGLSync | null = null;
+    if (moving || !pyramid.settled || iterator.busy || this.restless) {
+      this.provideReferences(now, view, later);
+      pyramid.plan(now, view, soon, later, moving, { x: this.attention.x * k, y: this.attention.y * k });
+      if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
+      governor.plan(moving);
+      iterator.run(governor.budget);
+      work = iterator.lastWork;
+      if (work > 0) mark = governor.iterated();
+    }
+
+    if (now - this.lastSurvey > (moving ? 90 : 200) && (moving || pyramid.dirty || pyramid.fading)) {
+      this.lastSurvey = now;
+      this.exposure.measure(pyramid, view);
+    }
+    const adapting = this.exposure.tick(dt, 0.55);
+    compositor.tick(dt);
+    if (this.drift !== 0) this.look.phase = (this.look.phase + this.drift * dt) % 1;
+
+    const paint = moving || pyramid.dirty || pyramid.fading || adapting || compositor.animating || this.restless || this.drift !== 0;
+    if (paint && compositor.ready) {
+      this.restless = false;
+      this.paint(now, view, moving);
+    } else if (paint) this.restless = true;
+    if (paint || work > 0) governor.submit(mark, work);
+
+    const lag = pyramid.lag;
+    const goal = Math.min(1, Math.max(0.03, 1.35 - lag * 0.62)) * (pyramid.hole > 0.3 ? 0.2 : 1);
+    this.pace += (goal - this.pace) * (1 - Math.exp(-dt / 0.35));
+  }
+
+  paint(now: number, view: View, moving: boolean): void {
+    const { compositor, pyramid, look } = this;
+    const tiles = pyramid.paint(now, view, moving);
+    look.base = this.exposure.base;
+    look.spread = this.exposure.spread;
+    look.glow = this.palette.glow;
+    look.relief = this.palette.relief;
+    const density = 2 ** (pyramid.finestLevel(view) - view.scale);
+    const taps = moving && this.governor.drawMs > this.governor.refresh * 0.4 ? 2
+      : density <= 1.01 ? 2 : density <= 2.05 ? 3 : density <= 3.05 ? 4 : 5;
+    compositor.draw(tiles, look, view.roll, taps, this.canvas.width, this.canvas.height, Math.random() * 100);
+  }
+
+  /** Lower the internal resolution while moving if drawing alone eats the frame. */
+  private adaptResolution(moving: boolean, dt: number): void {
+    const { governor } = this;
+    if (moving) {
+      const share = governor.drawMs / governor.refresh;
+      if (share > 0.55) this.strain += dt;
+      else if (share < 0.2) this.strain -= dt * 0.2;
+      else this.strain *= 0.98;
+      if (this.strain > 0.4 && this.motionScale > 0.5) {
+        this.motionScale = Math.max(0.5, this.motionScale * 0.8);
+        this.strain = 0;
+      } else if (this.strain < -0.6 && this.motionScale < 1) {
+        this.motionScale = Math.min(1, this.motionScale * 1.25);
+        this.strain = 0;
+      }
+    }
+    const still = performance.now() - this.lastMotion > 450;
+    const scale = still ? 1 : moving ? this.motionScale : Math.max(this.sceneScale, this.motionScale);
+    if (scale !== this.sceneScale) {
+      this.sceneScale = scale;
+      this.compositor.resize(Math.round(this.canvas.width * scale), Math.round(this.canvas.height * scale));
+      this.touch();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Reference orbits
+  // -------------------------------------------------------------------------
+
+  private lastRequest = -1e9;
+
+  /** Have an orbit ready before the camera gets to where it is needed. */
+  private provideReferences(now: number, view: View, later: View): void {
+    const { pyramid, refs, iterator } = this;
+    const level = Math.max(pyramid.targetLevel(later), pyramid.finestLevel(view)) + 1;
+    if (level > DIRECT_MAX) {
+      const texel = 2 ** (level - later.scale);
+      const radius = (Math.hypot(later.w, later.h) / 2) * texel;
+      if (!refs.pick(later.center, level, Math.min(radius, 7000), true)) this.requestReference(this.camera.focus, level);
+    }
+    let used = false;
+    for (const s of iterator.slots) {
+      const ref = s.job?.spec.reference;
+      if (ref && !ref.closed) refs.extend(ref, iterator.demand(ref));
+      if (ref) used = true;
+    }
+    if (used) refs.trim((r) => iterator.slots.some((s) => s.job?.spec.reference === r), now);
+  }
+
+  private requestReference(center: import('./math/bigfixed').CPoint, level: number): void {
+    const now = performance.now();
+    if (now - this.lastRequest < 120) return;
+    this.lastRequest = now;
+    this.refs.request(center, level + 64, 0, 4096);
+  }
+
+  // -------------------------------------------------------------------------
+  // Status
+  // -------------------------------------------------------------------------
+
+  /** Numerical strategy in use at the current magnification. */
+  get strategy(): Strategy {
+    const level = this.pyramid.targetLevel(this.renderView(this.camera.view));
+    return level <= DIRECT_MAX ? Strategy.Direct : level <= PERTURBED_MAX ? Strategy.Perturbed : Strategy.Extended;
+  }
+}

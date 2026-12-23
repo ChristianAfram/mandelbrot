@@ -1,0 +1,65 @@
+import type { CPoint } from '../math/bigfixed';
+import type { OrbitEnd } from '../math/orbit';
+
+/** A freshly computed stretch of reference orbit together with its BLA slots. */
+export interface OrbitChunk {
+  id: number;
+  /** Orbit entries [from, to) as RGBA32F texels. */
+  from: number;
+  to: number;
+  orbit: Float32Array;
+  /** BLA slots [slotFrom, slotTo), 8 floats each. */
+  slotFrom: number;
+  slotTo: number;
+  bla: Float32Array;
+  /** Higher-level slots inside the already transmitted range that completed only now. */
+  lateSlots: Int32Array;
+  lateBla: Float32Array;
+  end: OrbitEnd;
+  /** Worker time spent on this chunk, ms. */
+  ms: number;
+}
+
+export interface OrbitRequest {
+  id: number;
+  center: CPoint;
+  prec: number;
+  /** Known period when the centre is a nucleus, else 0. */
+  period: number;
+  /** The orbit pauses at this many entries until extended. */
+  target: number;
+}
+
+export interface VerifyPoint {
+  re: bigint;
+  im: bigint;
+}
+
+export interface VerifyArgs {
+  points: VerifyPoint[];
+  prec: number;
+  maxIter: number;
+}
+
+export interface VerifyResult {
+  n: number;
+  nu: number;
+  escaped: boolean;
+  logDE: number;
+}
+
+/** Remote calls: name → [arguments, result]. */
+export interface Calls {
+  verify: [VerifyArgs, VerifyResult[]];
+}
+
+export type ToWorker =
+  | { type: 'orbit'; request: OrbitRequest }
+  | { type: 'extend'; id: number; target: number }
+  | { type: 'cancel'; id: number }
+  | { type: 'call'; id: number; priority: number; name: keyof Calls; args: unknown };
+
+export type FromWorker =
+  | { type: 'chunk'; chunk: OrbitChunk }
+  | { type: 'result'; id: number; value: unknown }
+  | { type: 'error'; id: number; message: string };
