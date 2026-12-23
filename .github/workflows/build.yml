@@ -86,6 +86,8 @@ jobs:
   fedora-test:
     name: fedora (install and test)
     needs: [fedora, appimage]
+    # The rpm gets its test even when the AppImage could not be built.
+    if: ${{ !cancelled() && needs.fedora.result == 'success' }}
     runs-on: ubuntu-latest
     container: fedora:latest
     timeout-minutes: 20
@@ -111,6 +113,7 @@ jobs:
           merge-multiple: true
       # Before the rpm, so that the AppImage cannot borrow the libraries it pulls in.
       - name: Start the AppImage
+        if: needs.appimage.result == 'success'
         run: |
           chmod +x installers/*.AppImage
           bash .github/start-appimage.sh installers/*.AppImage
