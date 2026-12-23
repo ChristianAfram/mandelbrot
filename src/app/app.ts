@@ -8,7 +8,6 @@ import { Engine, type QualityId } from '../engine';
 import { Autopilot } from '../explore/autopilot';
 import { decimal, describe, parseLocation, restore, store, type Spot, type StoredSpot } from '../explore/places';
 import type { Nucleus } from '../explore/planner';
-import type { Preview } from '../explore/preview';
 import { PALETTES, type Palette } from '../gpu/palettes';
 import { crescale, precisionFor } from '../math/bigfixed';
 import { Controls } from './controls';
@@ -270,12 +269,6 @@ export class App {
   // -------------------------------------------------------------------------
   // Bookmarks
   // -------------------------------------------------------------------------
-
-  /** Render a small picture of a spot in the worker. */
-  picture(s: Spot): Promise<Preview> {
-    const { center, guide, radiusLog2, roll } = s;
-    return this.engine.compute.call('preview', { center, guide, radiusLog2, roll, ...THUMB }, 4).promise;
-  }
 
   /** Keep the current view. Returns the new bookmark. */
   addBookmark(name?: string): Bookmark {

@@ -64,11 +64,6 @@ export class Governor {
     return this.ext !== null;
   }
 
-  /** Frames submitted to the GPU that it has not finished yet. */
-  get backlog(): number {
-    return this.frames.length;
-  }
-
   /** Call once per animation frame. */
   tick(now: number): void {
     const dt = now - this.lastTick;

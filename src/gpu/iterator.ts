@@ -243,13 +243,6 @@ export class TileIterator {
     return this.units.some((u) => u.job !== null);
   }
 
-  /** Pixels known to be still iterating. */
-  get activePixels(): number {
-    let n = 0;
-    for (const u of this.units) if (u.job && !u.drained) n += u.active;
-    return n;
-  }
-
   start(job: Job): boolean {
     const unit = this.units.find((u) => !u.packed && !u.job);
     if (!unit) return false;

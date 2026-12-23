@@ -106,22 +106,11 @@ export interface Destination {
   preview: Preview;
 }
 
-export interface PreviewArgs {
-  center: CPoint;
-  /** A nucleus in or near the view, if one is known. */
-  guide: Guide | null;
-  radiusLog2: number;
-  roll: number;
-  w: number;
-  h: number;
-}
-
 export function explorer(cache: OrbitCache): {
   leg(a: LegArgs): Task<Leg | null>;
   scan(a: ScanArgs): Task<Find[]>;
   resolve(a: Find): Task<Nucleus | null>;
   discover(a: DiscoverArgs): Task<Destination | null>;
-  preview(a: PreviewArgs): Task<Preview>;
 } {
   const nucleusOrbit = (n: Nucleus): Task<ReferenceOrbit> => cache.get(n.center, n.period);
 
@@ -212,18 +201,9 @@ export function explorer(cache: OrbitCache): {
       if (score > best.score) best = { r, score };
     }
     const roll = (random() - 0.5) * 1.2;
-    const preview = yield* picture(orbit, CENTRE, nucleus.period, best.r, roll, a.w, a.h);
+    const preview = yield* renderPreview(orbit, CENTRE, best.r, { w: a.w, h: a.h, roll, maxIter: nucleus.period * 60 + 8000, maxSteps: 6000 });
     return { center: nucleus.center, radiusLog2: best.r, roll, nucleus, path, gateway: path[0]!.gateway ?? '', preview };
   }
 
-  const picture = (
-    orbit: ReferenceOrbit, at: Offset, period: number, r: number, roll: number, w: number, h: number,
-  ): Task<Preview> => renderPreview(orbit, at, r, { w, h, roll, maxIter: period > 0 ? period * 60 + 8000 : 60000, maxSteps: 6000 });
-
-  function* preview(a: PreviewArgs): Task<Preview> {
-    const { orbit, at } = yield* survey({ ...a, depth: 60000 });
-    return yield* picture(orbit, at, a.guide?.period ?? 0, a.radiusLog2, a.roll, a.w, a.h);
-  }
-
-  return { leg, scan, resolve, discover, preview };
+  return { leg, scan, resolve, discover };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cparse, crescale } from '../../src/math/bigfixed';
-import { Camera, distanceLog2, HOME, type Place } from '../../src/view/camera';
+import { Camera, HOME, type Place } from '../../src/view/camera';
+import { distanceLog2 } from '../support/distance';
 import { rng } from '../support/random';
 
 const DEEP = '1e-999';

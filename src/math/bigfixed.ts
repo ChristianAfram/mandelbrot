@@ -131,13 +131,6 @@ export function csub(a: CPoint, b: CPoint): CPoint {
   return { re: x.re - y.re, im: x.im - y.im, prec };
 }
 
-export function cadd(a: CPoint, b: CPoint): CPoint {
-  const prec = Math.max(a.prec, b.prec);
-  const x = crescale(a, prec);
-  const y = crescale(b, prec);
-  return { re: x.re + y.re, im: x.im + y.im, prec };
-}
-
 /** p + (dx + i·dy)·2^exp, keeping p's precision. */
 export function coffset(p: CPoint, dx: number, dy: number, exp: number): CPoint {
   return {

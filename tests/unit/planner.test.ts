@@ -1,16 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bigToFloatExp, crescale, csub, type CPoint } from '../../src/math/bigfixed';
-import { feLog2 } from '../../src/math/floatexp';
+import { crescale, type CPoint } from '../../src/math/bigfixed';
 import { solveNucleus } from '../../src/math/nucleus';
 import { complete } from '../../src/math/task';
 import { arrivalLog2, choose, ORIGIN, planLeg, randomizer, type Leg, type Station } from '../../src/explore/planner';
 import { OrbitCache } from '../../src/explore/service';
+import { distanceLog2 } from '../support/distance';
 import { findPeriod, nucleusShape, residualLog2 } from '../support/exact';
-
-const distanceLog2 = (a: CPoint, b: CPoint): number => {
-  const d = csub(a, b);
-  return Math.max(feLog2(bigToFloatExp(d.re, d.prec)), feLog2(bigToFloatExp(d.im, d.prec)));
-};
 
 /** Plan a dive the way the autopilot does. */
 function dive(seed: number, depthLog2: number): Leg[] {
