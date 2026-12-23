@@ -177,6 +177,113 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(900);
 check('Escape leaves it', await page.evaluate(() => getComputedStyle(document.querySelector('.hud')).visibility) === 'visible');
 
+console.log('\nExport, with a studio that only pretends');
+await page.evaluate(() => {
+  const s = __app.studio;
+  const f = window.__fake = { calls: [], stops: [], revoked: [], shown: 0, answer: null };
+  const revoke = URL.revokeObjectURL.bind(URL);
+  URL.revokeObjectURL = (url) => { f.revoked.push(url); revoke(url); };
+  const begin = (kind, settings) => new Promise((resolve) => {
+    f.calls.push({ kind, ...settings });
+    f.answer = resolve;
+    s.job = { kind, name: `test.${kind === 'film' ? 'mp4' : 'png'}`, done: 0, total: kind === 'film' ? 2400 : 16, remaining: null, closing: false };
+    s.onChange();
+  });
+  s.films = true;
+  s.picture = (x) => begin('picture', x);
+  s.film = (x) => begin('film', x);
+  s.stop = (keep) => f.stops.push(keep);
+  f.progress = (done, remaining) => { Object.assign(s.job, { done, remaining }); s.onChange(); };
+  f.end = (outcome) => { s.job = null; s.onChange(); f.answer(outcome); };
+});
+const told = (selector) => page.evaluate((s) => document.querySelector(s)?.textContent ?? '', selector);
+const appState = () => page.evaluate(() => document.getElementById('app').dataset.state);
+const openExport = async (tab) => {
+  await page.keyboard.press('x');
+  await page.click(`#tab-${tab}`);
+};
+await home();
+await openExport('film');
+check('X opens the export panel, and a film needs a destination first',
+  (await page.isDisabled('.panel button:has-text("Save film")')) && (await told('.panel-content')).includes('Zoom in first'));
+await page.click('#tab-picture');
+await page.click('.panel label:has-text("16:9")');
+await page.click('.panel label:has-text("8K")');
+check('the size of a picture is told', (await told('.panel .measure')) === '7680 \u00d7 4320 pixels', await told('.panel .measure'));
+await page.click('.panel button:has-text("Save picture")');
+const asked = await page.evaluate(() => __fake.calls.at(-1));
+check('the studio is asked for what was chosen', asked.kind === 'picture' && asked.shape === 'wide' && asked.size === 7680);
+await page.waitForTimeout(900);
+check('the card takes the place of everything else', (await page.isVisible('.job')) && !(await page.isVisible('.panel')) && !(await page.isVisible('.bar')) && (await appState()) === 'studio');
+const frozen = await state();
+await page.keyboard.press('Escape');
+await page.keyboard.press('Space');
+await page.keyboard.press('l');
+await page.keyboard.down('ArrowRight');
+await page.waitForTimeout(300);
+await page.keyboard.up('ArrowRight');
+await page.mouse.move(100, 100);
+await page.mouse.wheel(0, -240);
+await page.mouse.down();
+await page.mouse.move(160, 130, { steps: 4 });
+await page.mouse.up();
+await page.waitForTimeout(400);
+const still = await state();
+check('meanwhile neither keys nor the mouse move anything, and Escape discards nothing',
+  still.zoom === frozen.zoom && !still.dive && (await page.evaluate(() => __fake.stops.length === 0)) && (await page.isVisible('.job')) && !(await page.isVisible('.panel')));
+await page.evaluate(() => __fake.progress(5, 90));
+check('a picture counts its parts and the time left', (await told('.job-count')) === '5 of 16 parts1 min 30 s left', await told('.job-count'));
+check('and can only be discarded', !(await page.isVisible('.job button:has-text("Stop and keep")')));
+await page.click('.job button:has-text("Discard")');
+await page.evaluate(() => __fake.end({ state: 'discarded' }));
+await page.waitForTimeout(100);
+const after = await page.evaluate(() => ({ stops: __fake.stops.join(), card: !document.querySelector('.studio').hidden, state: document.getElementById('app').dataset.state }));
+check('Discard ends it and brings the controls back',
+  after.stops === 'false' && !after.card && after.state === 'awake' && (await page.isVisible('.bar')), JSON.stringify(after));
+
+await page.evaluate(() => __app.goTo('-0.743643887 0.131825904 1e5'));
+await until(() => __app.voyage.stage === 'idle' && __engine.camera.zoom > 16);
+await openExport('film');
+await page.click('.panel input[value="60"] + span');
+await page.click('.panel label:has-text("Up from this view")');
+await page.fill('#export-speed', '0.5');
+const length = await page.evaluate(() => Math.round(__app.studio.duration({ shape: 'wide', size: 1920, fps: 60, speed: 1, direction: 'out' })));
+check('speed and length of a film are told', (await told('#export-speed-note')) === '\u00d72 every 1.0 s' && (await told('.panel-content')).includes(`The film will run ${length} s.`), `${length} s`);
+await page.click('.panel button:has-text("Save film")');
+const film = await page.evaluate(() => __fake.calls.at(-1));
+check('a film is asked for as chosen', film.kind === 'film' && film.fps === 60 && film.direction === 'out' && film.speed === 1 && film.size === 1920 && film.shape === 'wide');
+await page.evaluate(() => __fake.progress(128, null));
+check('a film counts its frames', (await told('.job-count')) === '128 of 2,400 frames', await told('.job-count'));
+await page.click('.job button:has-text("Stop and keep")');
+check('Stop and keep asks the studio for just that', await page.evaluate(() => __fake.stops.at(-1) === true));
+await page.evaluate(() => __fake.end({ state: 'saved', name: 'test.mp4', reveal: () => __fake.shown++ }));
+check('the result is announced', (await told('.toast p')) === 'Saved test.mp4');
+await page.click('.toast button:has-text("Show in folder")');
+check('and can be shown in its folder', await page.evaluate(() => __fake.shown === 1));
+await openExport('picture');
+await page.click('.panel button:has-text("Save picture")');
+await page.evaluate(() => __fake.end({ state: 'failed', message: 'The disk is full.' }));
+check('a failure is told in plain words', (await told('.toast p')) === 'The disk is full.' && !(await page.isVisible('.toast button')));
+await openExport('picture');
+await page.click('.panel button:has-text("Save picture")');
+const url = await page.evaluate(async () => {
+  const blob = await new Promise((done) => __engine.canvas.toBlob(done));
+  const url = URL.createObjectURL(blob);
+  __fake.end({ state: 'ready', kind: 'picture', name: 'test.png', url });
+  return url;
+});
+await page.waitForTimeout(900);
+check('a file that cannot be saved is shown instead', (await page.isVisible('.result img')) && (await told('.result')).includes('Save image as') && !(await page.isVisible('.bar')));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+check('Escape closes it and lets the file go', !(await page.isVisible('.result')) && (await page.isVisible('.bar')) && (await page.evaluate((u) => __fake.revoked.includes(u), url)));
+await page.evaluate(() => { __app.studio.films = false; __app.studio.onChange(); });
+await openExport('film');
+check('without an encoder there is a sentence instead of the button',
+  !(await page.isVisible('.panel button:has-text("Save film")')) && (await told('.panel-content')).includes('no video encoder'));
+await page.keyboard.press('Escape');
+await home();
+
 console.log('\nTrouble');
 const lost = await page.evaluate(async () => {
   const ext = __engine.gl.getExtension('WEBGL_lose_context');

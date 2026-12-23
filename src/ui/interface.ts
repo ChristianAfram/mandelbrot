@@ -6,22 +6,33 @@
 import type { App } from '../app/app';
 import { ATLAS } from '../app/atlas';
 import { arrivalLog2 } from '../explore/planner';
+import type { Outcome } from '../export/studio';
 import { platform } from '../platform';
 import { ColourPanel } from './colour-panel';
 import { Dock } from './dock';
 import { h, icon, setText, type IconName } from './dom';
+import { ExportPanel } from './export-panel';
 import { magnification } from './format';
 import { HelpPanel } from './help-panel';
+import { JobCard } from './job-card';
 import { Panel, type Page } from './panel';
 import { PlacesPanel } from './places-panel';
 import { Readout } from './readout';
 import { RenderingPanel } from './rendering-panel';
+import { ResultView } from './result-view';
 import { Sights } from './sights';
 import { Tape, type Mark } from './tape';
 
 /** Seconds without a sign of life after which the controls fade. */
 const FADE_S = { moving: 3.2, resting: 12 };
 const TOAST_MS = 2600;
+/** How long the news about a file stays. */
+const RESULT_MS = 9000;
+
+interface Action {
+  label: string;
+  run(): void;
+}
 
 export class Interface {
   readonly element: HTMLElement;
@@ -31,12 +42,21 @@ export class Interface {
   private readonly sights: Sights;
   private readonly panel: Panel;
   private readonly places: PlacesPanel;
+  private readonly colour: ColourPanel;
+  private readonly export: ExportPanel;
   private readonly rendering: RenderingPanel;
+  private readonly help = new HelpPanel();
   private readonly pages: Page[];
+  private readonly card: JobCard;
+  private readonly result: ResultView;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly back: HTMLButtonElement;
   private readonly forward: HTMLButtonElement;
-  private readonly toast = h('p', { class: 'toast', role: 'status' });
+  private readonly toastText = h('p', { role: 'status' });
+  private readonly toastAction = h('button', { type: 'button', class: 'button plain', hidden: true });
+  private readonly toast = h('div', { class: 'toast' }, this.toastText, this.toastAction);
+  private toastRun: (() => void) | null = null;
+  private toastFor = TOAST_MS;
   private readonly leave: HTMLButtonElement;
   private toastTimer = 0;
   private marks: Mark[] = [];
@@ -46,9 +66,11 @@ export class Interface {
   constructor(private readonly app: App, private readonly root: HTMLElement, private readonly surface: HTMLElement) {
     this.places = new PlacesPanel(app, () => { if (this.narrow) this.panel.close(); });
     this.rendering = new RenderingPanel(app);
-    const colour = new ColourPanel(app);
-    const help = new HelpPanel();
-    this.pages = [this.places, colour, this.rendering, help];
+    this.colour = new ColourPanel(app);
+    this.export = new ExportPanel(app, (outcome) => this.report(outcome));
+    this.card = new JobCard(app);
+    this.result = new ResultView(() => this.resume());
+    this.pages = [this.places, this.colour, this.export, this.rendering, this.help];
     this.panel = new Panel(() => this.sync());
     this.readout = new Readout(() => void this.copy());
     this.dock = new Dock(app);
@@ -74,19 +96,26 @@ export class Interface {
         h('nav', { 'aria-label': 'Tools' },
           menu('Discover', 'discover', 'N', () => this.discover()),
           menu('Places', 'places', 'L', () => this.panel.toggle(this.places), 'places'),
-          menu('Colour', 'colour', 'P', () => this.panel.toggle(colour), 'colour'),
+          menu('Colour', 'colour', 'P', () => this.panel.toggle(this.colour), 'colour'),
+          menu('Export', 'export', 'X', () => this.panel.toggle(this.export), 'export'),
           menu('Rendering', 'rendering', 'I', () => this.panel.toggle(this.rendering), 'rendering'),
-          menu('Help', 'help', '?', () => this.panel.toggle(help), 'help'),
+          menu('Help', 'help', '?', () => this.panel.toggle(this.help), 'help'),
           menu('Cinema', 'cinema', 'C', () => this.cinema(true)))),
       this.readout.element, this.tape.element, this.dock.element, this.panel.element,
     );
-    root.append(this.element, this.toast, this.leave);
+    root.append(this.element, this.toast, this.leave, this.card.element, this.result.element);
+
+    this.toastAction.addEventListener('click', () => this.toastRun?.());
+    // News with a button waits for as long as someone is looking at it.
+    for (const type of ['pointerenter', 'focusin'] as const) this.toast.addEventListener(type, () => window.clearTimeout(this.toastTimer));
+    for (const type of ['pointerleave', 'focusout'] as const) this.toast.addEventListener(type, () => this.fadeToast());
 
     app.onChange = () => this.sync();
     app.onMessage = (text) => this.say(text);
     app.onFrame = (_dt, now) => this.frame(now);
     app.discovery.onOffers = () => this.places.sync();
     app.discovery.onSights = () => this.sights.sync();
+    app.studio.onChange = () => this.studio();
     for (const type of ['pointermove', 'pointerdown', 'focusin', 'keydown'] as const) {
       this.element.addEventListener(type, () => app.stir());
     }
@@ -131,6 +160,8 @@ export class Interface {
 
   private frame(now: number): void {
     const { app } = this;
+    // The studio, or what it has made, has the screen to itself.
+    if (app.studio.job || this.result.shown) return;
     const { camera } = app.engine;
     const quiet = (now - app.stirred) / 1000;
     const travelling = app.autopilot.active || app.voyage.stage !== 'idle';
@@ -154,11 +185,56 @@ export class Interface {
     }
   }
 
-  say(text: string): void {
-    setText(this.toast, text);
+  say(text: string, action?: Action, lasting = TOAST_MS): void {
+    setText(this.toastText, text);
+    this.toastRun = action?.run ?? null;
+    setText(this.toastAction, action?.label ?? '');
+    this.toastAction.hidden = !action;
     this.toast.dataset.shown = '';
+    this.toastFor = lasting;
+    this.fadeToast();
+  }
+
+  private fadeToast(): void {
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => { delete this.toast.dataset.shown; }, TOAST_MS);
+    this.toastTimer = window.setTimeout(() => { delete this.toast.dataset.shown; }, this.toastFor);
+  }
+
+  /** A job began, moved on or ended. */
+  private studio(): void {
+    const { job } = this.app.studio;
+    const was = this.card.shown;
+    if (job && !was) {
+      this.panel.close();
+      this.dock.openSpeed(false);
+      this.app.controls.letGo();
+      delete this.toast.dataset.shown;
+      this.root.dataset.state = 'studio';
+    }
+    this.card.show(job);
+    if (job) return;
+    if (was) this.resume();
+    else this.export.sync();
+  }
+
+  /** The studio's screen has been taken away again. */
+  private resume(): void {
+    this.root.dataset.state = 'awake';
+    this.app.stir();
+    this.sync();
+    this.buttons.get('export')?.focus({ preventScroll: true });
+  }
+
+  private report(outcome: Outcome): void {
+    this.studio();
+    if (outcome.state === 'ready') {
+      this.panel.close();
+      this.root.dataset.state = 'studio';
+      this.result.show(outcome);
+    } else if (outcome.state === 'saved') {
+      const { name, reveal } = outcome;
+      this.say(`Saved ${name}`, reveal ? { label: 'Show in folder', run: reveal } : undefined, RESULT_MS);
+    } else if (outcome.state === 'failed') this.say(outcome.message, undefined, RESULT_MS);
   }
 
   // -------------------------------------------------------------------------
@@ -204,6 +280,15 @@ export class Interface {
     const { app } = this;
     app.stir();
     const at = e.target instanceof HTMLElement ? e.target : document.body;
+    if (app.studio.job) {
+      // Nothing but the card's own buttons; Escape must never throw work away.
+      if (platform.desktop && platform.fullscreen && (e.key === 'Escape' || e.key === 'F11')) this.fullscreen();
+      return;
+    }
+    if (this.result.shown) {
+      if (e.key === 'Escape') this.result.close();
+      return;
+    }
     if (e.key === 'Escape') {
       if (app.cinema) this.cinema(false);
       else if (this.dock.speedOpen) this.dock.openSpeed(false);
@@ -234,7 +319,7 @@ export class Interface {
 
   private action(e: KeyboardEvent): (() => void) | null {
     const { app } = this;
-    const [places, , rendering, help] = this.pages as [Page, Page, Page, Page];
+    const { places, rendering, help } = this;
     switch (e.key) {
       case ' ': return () => app.toggleDive();
       case '[': return () => app.changeSpeed(1 / 1.25);
@@ -249,6 +334,7 @@ export class Interface {
       case 'h': return () => app.home();
       case 'l': return () => this.panel.toggle(places);
       case 'i': return () => this.panel.toggle(rendering);
+      case 'x': return () => this.panel.toggle(this.export);
       case 'p': return () => app.cyclePalette(e.shiftKey ? -1 : 1);
       case 'c': return () => this.cinema(!app.cinema);
       case 'f': return () => this.fullscreen();
