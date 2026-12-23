@@ -27,12 +27,11 @@ export class Exposure {
   private phase = 0;
   private known = false;
 
-  /** Re-measure the view. */
-  measure(pyramid: Pyramid, view: View): void {
+  /** Collect values from every `stride`th cell of the view. */
+  private collect(pyramid: Pyramid, view: View, stride: number): number {
     let n = 0;
     let cells = 0;
     let solid = 0;
-    const stride = 3;
     this.phase = (this.phase + 1) % stride;
     pyramid.survey(view, (c) => {
       cells++;
@@ -41,9 +40,16 @@ export class Exposure {
       this.distances[n] = c.meanDE;
       this.values[n++] = c.lo;
     });
-    if (cells === 0) return;
-    this.solid = solid / cells;
-    if (n < 24) return;
+    if (cells > 0) this.solid = solid / cells;
+    return n;
+  }
+
+  /** Re-measure the view. */
+  measure(pyramid: Pyramid, view: View): void {
+    // A third of the cells tells enough, unless there are only coarse tiles yet.
+    let n = this.collect(pyramid, view, 3);
+    if (n < 150) n = this.collect(pyramid, view, 1);
+    if (n < 6) return;
     const v = this.values.subarray(0, n).sort();
     const at = (q: number): number => v[Math.min(n - 1, Math.floor(q * n))]!;
     const low = at(0.015);
