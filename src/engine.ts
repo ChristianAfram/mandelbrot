@@ -20,7 +20,7 @@ import { Camera, type Place, type View } from './view/camera';
 import { Exposure } from './view/exposure';
 import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
 import { offsetLog2, REACH, References } from './view/references';
-import { ComputeClient } from './worker/client';
+import { ComputeClient, type NativeCore } from './worker/client';
 
 export type QualityId = 'draft' | 'balanced' | 'high' | 'ultra';
 
@@ -66,7 +66,7 @@ const DEFAULT_LOOK: Look = {
 
 export class Engine {
   readonly camera = new Camera();
-  readonly compute = new ComputeClient();
+  readonly compute: ComputeClient;
   readonly exposure = new Exposure();
   readonly look: Look = { ...DEFAULT_LOOK };
   readonly events: EngineEvents = {};
@@ -101,7 +101,8 @@ export class Engine {
   private strain = 0;
   private stopped = false;
 
-  constructor(readonly canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement, native: NativeCore | null = null) {
+    this.compute = new ComputeClient(native);
     this.boot();
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();

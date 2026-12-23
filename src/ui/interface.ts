@@ -6,6 +6,7 @@
 import type { App } from '../app/app';
 import { ATLAS } from '../app/atlas';
 import { arrivalLog2 } from '../explore/planner';
+import { platform } from '../platform';
 import { ColourPanel } from './colour-panel';
 import { Dock } from './dock';
 import { h, icon, setText, type IconName } from './dom';
@@ -97,9 +98,9 @@ export class Interface {
     surface.addEventListener('wheel', () => { this.touched = true; }, { passive: true });
     window.addEventListener('keydown', (e) => this.key(e));
     window.addEventListener('keyup', (e) => app.controls.key(e, false));
-    document.addEventListener('fullscreenchange', () => {
-      if (!document.fullscreenElement && app.cinema) this.cinema(false);
-    });
+    platform.onFullscreen = () => {
+      if (!platform.fullscreen && app.cinema) this.cinema(false);
+    };
     this.sync();
   }
 
@@ -191,13 +192,12 @@ export class Interface {
       this.dock.openSpeed(false);
       app.discovery.dismiss();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+    platform.setFullscreen(on).catch(() => {});
   }
 
   private fullscreen(): void {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else document.documentElement.requestFullscreen?.().catch(() => this.say('This window cannot go fullscreen'));
+    platform.setFullscreen(!platform.fullscreen).catch(() => this.say('This window cannot go fullscreen'));
   }
 
   private key(e: KeyboardEvent): void {
@@ -208,7 +208,12 @@ export class Interface {
       if (app.cinema) this.cinema(false);
       else if (this.dock.speedOpen) this.dock.openSpeed(false);
       else if (this.panel.page) this.panel.close();
+      else if (platform.desktop && platform.fullscreen) this.fullscreen();
       else if (app.autopilot.active) app.toggleDive();
+      return;
+    }
+    if (platform.desktop && e.key === 'F11') {
+      this.fullscreen();
       return;
     }
     if (at.closest('input:not([type=radio]):not([type=range]), textarea') || e.ctrlKey || e.metaKey) return;

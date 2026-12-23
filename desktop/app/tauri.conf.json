@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Infinite Mandelbrot",
+  "mainBinaryName": "infinite-mandelbrot",
+  "version": "1.0.0",
+  "identifier": "org.infinite-mandelbrot.explorer",
+  "build": {
+    "frontendDist": "../../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../.." },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../.." }
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Infinite Mandelbrot",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 420,
+        "minHeight": 420,
+        "center": true,
+        "theme": "Dark",
+        "backgroundColor": "#000000",
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling"
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' blob:",
+        "worker-src": "blob:",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "font-src": "'self' data:",
+        "connect-src": "ipc: http://ipc.localhost"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "rpm", "appimage"],
+    "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"],
+    "category": "Education",
+    "shortDescription": "A Mandelbrot explorer without a zoom limit",
+    "longDescription": "Fly into the Mandelbrot set by hand or let it dive on its own, past 10^1000 and beyond. Every structure on the screen is computed, never invented: reference orbits in arbitrary precision, everything else on the graphics card.",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" }
+    },
+    "linux": {
+      "rpm": { "release": "1", "desktopTemplate": "infinite-mandelbrot.desktop" },
+      "appimage": { "bundleMediaFramework": true }
+    }
+  }
+}

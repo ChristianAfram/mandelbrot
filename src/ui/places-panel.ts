@@ -5,6 +5,7 @@ import { ATLAS } from '../app/atlas';
 import type { Offer } from '../app/discovery';
 import { decimal, type Spot } from '../explore/places';
 import { develop } from '../gpu/develop';
+import { platform } from '../platform';
 import { h, icon, powerOfTen, type Child } from './dom';
 import type { Page } from './panel';
 
@@ -124,7 +125,7 @@ export class PlacesPanel implements Page {
       this.body.querySelector<HTMLInputElement>(`#name-${app.bookmarks.indexOf(b)}`)?.select();
     } }, icon('places'), 'Keep this view');
     if (app.bookmarks.length === 0) {
-      return [add, h('p', { class: 'hint' }, 'Bookmarks remember a view exactly, down to the last digit. They stay in this browser.')];
+      return [add, h('p', { class: 'hint' }, `Bookmarks remember a view exactly, down to the last digit. They stay ${platform.desktop ? 'on this computer' : 'in this browser'}.`)];
     }
     return [add, h('ul', { class: 'list' }, ...app.bookmarks.map((b, i) => this.bookmark(b, i)))];
   }
