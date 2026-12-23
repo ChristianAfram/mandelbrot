@@ -46,7 +46,7 @@ try {
   };
   requestAnimationFrame(watch);
   // For tests, and for the curious.
-  Object.assign(window, { __app: app, __engine: app.engine, __autopilot: app.autopilot, __ui: ui });
+  Object.assign(window, { __app: app, __engine: app.engine, __autopilot: app.autopilot, __ui: ui, __platform: platform });
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
