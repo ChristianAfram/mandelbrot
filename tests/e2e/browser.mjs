@@ -9,18 +9,20 @@
  *   --headed           show the window; needed on most systems to run on the real GPU
  *   --size=1280x720    size of the page
  *   --quality=draft    draft, balanced, high or ultra
+ *   --page=file.html   test this build instead of dist/index.html
  */
 
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-
-const PAGE = new URL('../../dist/index.html', import.meta.url);
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const options = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const [k, v] = a.slice(2).split('=');
   return [k, v ?? true];
 }));
+
+const PAGE = options.page ? pathToFileURL(resolve(String(options.page))) : new URL('../../dist/index.html', import.meta.url);
 
 export function playwright() {
   try {
