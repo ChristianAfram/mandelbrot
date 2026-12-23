@@ -51,8 +51,8 @@ export interface Probe {
 export interface EngineEvents {
   /** After the camera moved, before anything is drawn. */
   frame?: (dt: number, now: number) => void;
-  /** Fatal graphics problem. */
-  failure?: (message: string) => void;
+  /** The graphics are broken; null once they work again. */
+  failure?: (message: string | null) => void;
 }
 
 /** Markers in the sample format, see shaders/resolve.ts. */
@@ -91,6 +91,7 @@ export class Engine {
   private ahead: readonly Place[] = [];
   private restless = true;
   private lost = false;
+  private patience = 0;
   private lastFrame = 0;
   private lastMotion = 0;
   private lastSurvey = 0;
@@ -105,12 +106,17 @@ export class Engine {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
+      // The textures went with the context: stop computing for them.
+      this.refs.clear();
+      this.patience = window.setTimeout(() => this.events.failure?.('The graphics driver was reset and has not come back yet.'), 6000);
     });
     canvas.addEventListener('webglcontextrestored', () => {
+      window.clearTimeout(this.patience);
       try {
         this.boot();
         this.lost = false;
         this.touch();
+        this.events.failure?.(null);
       } catch (error) {
         this.fail(error);
       }
@@ -135,8 +141,6 @@ export class Engine {
     const rows = Math.min(cols, Math.ceil(need / cols));
     const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
 
-    // After a lost context nothing on the old one is worth keeping.
-    this.refs?.clear();
     this.refs = new References(gl, this.compute, 96 * 2 ** 20);
     this.compositor = new Compositor(gl, samples, TILE - 4, make);
     this.iterator = new TileIterator(gl, TILE, 16, samples, make);

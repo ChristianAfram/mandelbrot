@@ -65,7 +65,8 @@ export class App {
 
   onChange: (() => void) | null = null;
   onMessage: ((text: string) => void) | null = null;
-  onFailure: ((text: string) => void) | null = null;
+  /** Null once everything works again. */
+  onFailure: ((text: string | null) => void) | null = null;
   onFrame: ((dt: number, now: number) => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement) {

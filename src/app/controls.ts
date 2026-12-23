@@ -88,6 +88,8 @@ export class Controls {
     }
     if (this.fingers.size > 2) return;
     this.mode = 'pressed';
+    // Touching the picture stops it from sliding on.
+    this.engine.camera.fling(0, 0);
     this.holdSign = e.button === 2 || e.shiftKey || e.altKey ? -1 : 1;
     this.trail = [{ ...p, t: e.timeStamp }];
     this.holdTimer = window.setTimeout(() => this.hold(p), HOLD_MS);

@@ -24,6 +24,9 @@ float exp2i(int k) { return k < -126 ? 0.0 : intBitsToFloat((min(k, 127) + 127) 
 
 /* Floor of the binary exponent of a normal positive float. */
 int exponent(float v) { return ((floatBitsToInt(v) >> 23) & 255) - 127; }
+
+/* The exponent in the lower 24 bits of a word of pixel state. */
+int unpackExponent(uint word) { return int(word << 8u) >> 8; }
 `;
 
 /** One triangle that covers the viewport. */

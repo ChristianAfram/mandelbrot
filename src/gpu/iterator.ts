@@ -177,6 +177,7 @@ export class TileIterator {
   private readonly bufC = new Float32Array(MAX_SLOTS * 4);
   private readonly bufD = new Float32Array(MAX_SLOTS * 4);
   private readonly bufE = new Float32Array(MAX_SLOTS * 4);
+  private readonly bufSpent = new Float32Array(MAX_SLOTS);
   private readonly bufCopy = new Int32Array(MAX_SLOTS * 4);
   private readonly bufInfo = new Int32Array(MAX_SLOTS * 4);
   private readonly bufWhere = new Uint8Array(BLOCK * BLOCK * 4);
@@ -380,6 +381,7 @@ export class TileIterator {
       this.bufE.set(b ? [b.cx, b.cy, b.q, 0] : NOTHING, i * 4);
       this.bufD[i * 4 + 3] = u.packed ? BLOCK : this.tile;
       this.bufE[i * 4 + 3] = u.rows;
+      this.bufSpent[i] = u.total;
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     gl.viewport(0, 0, this.atlasW, this.atlasH);
@@ -392,6 +394,7 @@ export class TileIterator {
     }
     p.i('uSteps', steps).f2('uAtlas', this.atlasW, this.atlasH);
     p.fv4('uA', this.bufA).iv4('uB', this.bufB).fv4('uC', this.bufC).fv4('uD', this.bufD).fv4('uE', this.bufE);
+    if (strategy !== Strategy.Direct) p.fv1('uSpent', this.bufSpent);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, group.length);
     for (const u of group) {
       u.side = (1 - u.side) as 0 | 1;
