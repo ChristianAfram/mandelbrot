@@ -15,7 +15,7 @@
     "test:native": "npm run native && vitest run tests/native"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
