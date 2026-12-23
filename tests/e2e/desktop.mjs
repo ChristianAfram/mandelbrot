@@ -154,6 +154,38 @@ try {
   });
   check('The dive goes on by itself', dive.on && dive.to - dive.from > 3, `${(dive.to - dive.from).toFixed(1)} octaves in 25 s, ${dive.fps.toFixed(0)} pictures per second`);
 
+  if (codecs.vp9 || codecs.h264) {
+    // One real film, from encoder to file. Only the file is replaced: nobody can answer
+    // the system's dialog here, so the bytes are collected in the page.
+    const film = await app.run(async () => {
+      const { __app: app, __engine: engine, __platform: platform } = window;
+      const pause = () => new Promise((r) => setTimeout(r, 100));
+      app.goTo('-0.743643887037158704752191506114774 0.131825904205311970493132056385139 64');
+      const start = performance.now();
+      do await pause(); while ((app.voyage.stage !== 'idle' || engine.camera.moving) && performance.now() - start < 60_000);
+      const parts = [];
+      const create = platform.create;
+      platform.create = async (name) => ({
+        name, reveal: null,
+        write: async (bytes) => { parts.push(bytes.slice()); },
+        finish: async () => {},
+        discard: async () => { parts.length = 0; },
+      });
+      try {
+        const began = performance.now();
+        const outcome = await app.studio.film({ shape: 'square', size: 320, fps: 30, speed: 8, direction: 'in' });
+        const bytes = new Uint8Array(await new Blob(parts).arrayBuffer());
+        // One character per byte, so that the names of the boxes can be searched for.
+        const text = new TextDecoder('latin1').decode(bytes);
+        return { state: outcome?.state, message: outcome?.message ?? '', size: bytes.length, ftyp: text.includes('ftyp'), moov: text.includes('moov'), seconds: (performance.now() - began) / 1000 };
+      } finally {
+        platform.create = create;
+      }
+    });
+    check('A film is made and saved', film.state === 'saved' && film.ftyp && film.moov,
+      `${film.state}${film.message && `: ${film.message}`}, ${film.size} bytes, ftyp ${film.ftyp ? 'yes' : 'no'}, moov ${film.moov ? 'yes' : 'no'}, ${film.seconds.toFixed(1)} s`);
+  } else console.log('  --    No film was made: this system encodes neither VP9 nor H.264');
+
   const full = await app.run(async () => {
     const size = () => [innerWidth, innerHeight];
     const pause = () => new Promise((r) => setTimeout(r, 1500));
