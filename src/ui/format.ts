@@ -16,24 +16,28 @@ export function magnification(octaves: number): { mantissa: string; exponent: nu
     return { mantissa: m < 10 ? m.toFixed(m < 1.05 ? 1 : 2) : count(m), exponent: null };
   }
   const { mantissa, exponent } = decimal(octaves);
-  // 9.999 must not be shown as 10.00.
-  return { mantissa: (Math.floor(mantissa * 100) / 100).toFixed(2), exponent };
+  // 9.999 must not be shown as 10.00, but 1.9999999999 is a 2.
+  return { mantissa: (Math.floor(mantissa * 100 + 1e-6) / 100).toFixed(2), exponent };
 }
 
-let power: { n: number; value: bigint } = { n: -1, value: 1n };
+const powers = new Map<number, bigint>();
 function ten(n: number): bigint {
-  if (power.n !== n) power = { n, value: 10n ** BigInt(n) };
-  return power.value;
+  let v = powers.get(n);
+  if (v === undefined) {
+    if (powers.size > 16) powers.clear();
+    powers.set(n, (v = 10n ** BigInt(n)));
+  }
+  return v;
 }
 
 /** The first and the last decimals of a number with `digits` decimals. */
 export function excerpt(v: bigint, prec: number, digits: number, head: number, tail: number): string {
   if (digits <= head + tail + 1) return formatBig(v, prec, digits).replace('-', '\u2212');
-  const a = v < 0n ? -v : v;
-  const p = BigInt(prec);
-  const last = (scaled: bigint, n: number): string => (scaled % 10n ** BigInt(n)).toString().padStart(n, '0');
-  const start = `${v < 0n ? '\u2212' : ''}${a >> p}.${last((a * 10n ** BigInt(head)) >> p, head)}`;
-  return `${start}\u2026${last((a * ten(digits)) >> p, tail)}`;
+  const all = ((v < 0n ? -v : v) * ten(digits) + (1n << BigInt(prec - 1))) >> BigInt(prec);
+  // Dividing by a number of similar length is cheap; writing out all the digits is not.
+  const front = (all / ten(digits - head)).toString().padStart(head + 1, '0');
+  const back = (all % ten(tail)).toString().padStart(tail, '0');
+  return `${v < 0n ? '\u2212' : ''}${front.slice(0, -head)}.${front.slice(-head)}\u2026${back}`;
 }
 
 /** Diameters in metres. */

@@ -10,24 +10,13 @@ import { solveNucleus } from '../../src/math/nucleus';
 import { ReferenceOrbit } from '../../src/math/orbit';
 import { complete } from '../../src/math/task';
 import { findPeriod, nucleusShape } from '../support/exact';
+import { rng } from '../support/random';
 
 const truth = JSON.parse(readFileSync(new URL('../fixtures/ground-truth.json', import.meta.url), 'utf8')) as {
   orbit: { n: number; re: string; im: string }[];
   escape: { re: string; im: string; n: number }[];
   nuclei: { period: number; seed: [string, string]; re: string; im: string }[];
 };
-
-/** Small deterministic generator so failures are reproducible. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 describe('fixed point', () => {
   it('round-trips decimal strings at hundreds of digits', () => {
