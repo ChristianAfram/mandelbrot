@@ -311,7 +311,11 @@ export class Pyramid {
     }
   }
 
-  /** Share of a view that could be shown at once, at the given number of levels below full sharpness. */
+  /**
+   * Share of a view that could be shown at once, at the given number of levels below
+   * full sharpness. A tile counts once it has a summary: from then on all but a few
+   * of its points are decided, and it can be exposed correctly.
+   */
   readiness(view: View, coarser = 0): number {
     const level = Math.max(MIN_LEVEL, this.targetLevel(view) - coarser);
     const s = this.slice(view, level, true);
@@ -319,9 +323,20 @@ export class Pyramid {
     let total = 0;
     this.cover(s, view, (i, j) => {
       total++;
-      if ((s.grid.tiles.get(keyOf(i, j))?.born ?? -1) >= 0) ready++;
+      if (s.grid.tiles.get(keyOf(i, j))?.summary) ready++;
     });
     return ready / total;
+  }
+
+  /** Mean number of levels by which a view would lag behind if it were shown now. */
+  shortfall(view: View): number {
+    let missing = 1;
+    let sum = 0;
+    for (let k = 0; k < 6 && missing > 0; k++) {
+      missing = Math.min(missing, 1 - this.readiness(view, k));
+      sum += missing;
+    }
+    return sum;
   }
 
   private want(view: View, level: number, group: number, focus: { x: number; y: number }, ahead = false): void {
