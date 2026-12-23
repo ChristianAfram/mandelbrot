@@ -52,7 +52,11 @@
       "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" }
     },
     "linux": {
-      "rpm": { "release": "1", "desktopTemplate": "infinite-mandelbrot.desktop" },
+      "rpm": {
+        "release": "1",
+        "desktopTemplate": "infinite-mandelbrot.desktop",
+        "recommends": ["gstreamer1-plugins-good", "gstreamer1-plugin-openh264"]
+      },
       "appimage": { "bundleMediaFramework": true }
     }
   }
