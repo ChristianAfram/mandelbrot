@@ -371,7 +371,7 @@ const phone = await open({ width: 390, height: 780, quality: 'draft', touch: tru
   const layout = await page.evaluate(() => {
     const wide = document.documentElement.scrollWidth > innerWidth;
     const buttons = [...document.querySelectorAll('.bar button, .controls button')].map((b) => ({ name: b.getAttribute('aria-label') ?? b.title, ...b.getBoundingClientRect().toJSON() })).filter((r) => r.width > 0);
-    return { wide, outside: buttons.filter((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight).map((r) => r.name), small: buttons.filter((r) => r.width < 38 || r.height < 40).map((r) => r.name) };
+    return { wide, outside: buttons.filter((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight).map((r) => r.name), small: buttons.filter((r) => r.width < 43.5 || r.height < 43.5).map((r) => r.name) };
   });
   check('all controls fit and are large enough to hit', !layout.wide && layout.outside.length === 0 && layout.small.length === 0, [...layout.outside, ...layout.small].join(', '));
   check('no complaints there either', phone.complaints.length === 0, phone.complaints[0] ?? '');

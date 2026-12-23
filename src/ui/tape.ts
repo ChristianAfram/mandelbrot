@@ -63,10 +63,10 @@ export class Tape {
       if (minor && Math.abs(d - depth) > 0.6) {
         ctx.globalAlpha = fade * (major ? 0.85 : 0.55);
         const power = String(d);
-        ctx.font = '11px "STIX Two Text", serif';
+        ctx.font = '13px "STIX Two Text", serif';
         const sup = ctx.measureText(power).width;
-        ctx.fillText(power, w - 26, at - 4);
-        ctx.font = '14px "STIX Two Text", serif';
+        ctx.fillText(power, w - 26, at - 5);
+        ctx.font = '16px "STIX Two Text", serif';
         ctx.fillText('10', w - 27 - sup, at + 1);
       }
     }
