@@ -188,14 +188,20 @@ try {
 
   const full = await app.run(async () => {
     const size = () => [innerWidth, innerHeight];
-    const pause = () => new Promise((r) => setTimeout(r, 1500));
+    const fills = () => innerHeight >= screen.height - 1;
+    const shell = window.__TAURI__.window.getCurrentWindow();
+    // A machine that renders in software may take a while to follow, so wait for the change
+    // itself rather than for a fixed time, and then a moment for it to be complete.
+    const press = async (wanted) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+      for (let i = 0; i < 150 && fills() !== wanted; i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 1500));
+      return { page: size(), window: await shell.isFullscreen() };
+    };
     const before = size();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
-    await pause();
-    const during = size();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
-    await pause();
-    return { before, during, after: size(), screen: [screen.width, screen.height] };
+    const on = await press(true);
+    const off = await press(false);
+    return { before, during: on.page, after: off.page, window: [on.window, off.window], screen: [screen.width, screen.height] };
   });
   check('Fullscreen fills the screen, and is left again', full.during[1] >= full.screen[1] - 1 && full.after[1] < full.during[1], JSON.stringify(full));
   await shoot('home');
