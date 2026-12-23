@@ -39,6 +39,7 @@ const ICONS = {
   places: 'M7 4.5h10V20l-5-4.2L7 20Z',
   colour: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0ZM12 3.5v17M12 8l5.6-1.4M12 12h8.5M12 16l5.6 1.4',
   rendering: 'M4 8h8.5M17 8h3M4 16h3M11.5 16H20M17 8a2.2 2.2 0 1 1-4.4 0A2.2 2.2 0 0 1 17 8ZM11.4 16A2.2 2.2 0 1 1 7 16a2.2 2.2 0 0 1 4.4 0Z',
+  export: 'M12 14.5v-10M7.8 8.7 12 4.5l4.2 4.2M5 14v5.5h14V14',
   help: 'M9.3 9.4a2.8 2.8 0 1 1 4.2 2.4c-1 .6-1.5 1.1-1.5 2.2M12 17.4v.1',
   cinema: 'M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4',
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
@@ -76,4 +77,36 @@ export function toggle(label: string, note: string, on: boolean, change: (on: bo
     change(next);
   });
   return button;
+}
+
+/** A row of tabs over one body of content; the arrow keys step through them. */
+export function tabs<T extends string>(label: string, entries: readonly (readonly [T, string])[], body: string, show: (id: T) => void): { element: HTMLElement; select(id: T): void } {
+  const element = h('div', { class: 'tabs', role: 'tablist', 'aria-label': label });
+  const buttons = new Map<T, HTMLButtonElement>();
+  let selected = entries[0]![0];
+  for (const [id, name] of entries) {
+    const b = h('button', { type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': body, click: () => show(id) }, name);
+    buttons.set(id, b);
+    element.append(b);
+  }
+  element.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = entries.findIndex(([id]) => id === selected);
+    const next = entries[(i + step + entries.length) % entries.length]![0];
+    show(next);
+    buttons.get(next)!.focus();
+  });
+  return {
+    element,
+    select(id) {
+      selected = id;
+      for (const [other, b] of buttons) {
+        b.setAttribute('aria-selected', String(other === id));
+        b.tabIndex = other === id ? 0 : -1;
+      }
+    },
+  };
 }

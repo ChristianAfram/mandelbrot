@@ -12,6 +12,7 @@ const KEYS: readonly (readonly [keys: string[], what: string])[] = [
   [[',', '.'], 'Roll the camera'],
   [['N'], 'Discover a new place'],
   [['B'], 'Bookmark this view'],
+  [['X'], 'Save this view as a picture or a film'],
   [['Backspace'], 'Back, with Shift forward'],
   [['H'], 'Reset the view'],
   [['P'], 'Next palette, with Shift the one before'],

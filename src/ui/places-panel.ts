@@ -6,7 +6,7 @@ import type { Offer } from '../app/discovery';
 import { decimal, type Spot } from '../explore/places';
 import { develop } from '../gpu/develop';
 import { platform } from '../platform';
-import { h, icon, powerOfTen, type Child } from './dom';
+import { h, icon, powerOfTen, tabs, type Child } from './dom';
 import type { Page } from './panel';
 
 type Tab = 'explore' | 'bookmarks' | 'log' | 'coordinates';
@@ -21,7 +21,7 @@ export class PlacesPanel implements Page {
   readonly title = 'Places';
   readonly element: HTMLElement;
   private tab: Tab = 'explore';
-  private readonly tabs = new Map<Tab, HTMLButtonElement>();
+  private readonly strip: ReturnType<typeof tabs<Tab>>;
   private readonly body = h('div', { class: 'tab-body', role: 'tabpanel', id: 'places-body' });
   /** Pictures of offers, painted in the palette they were last shown in. */
   private readonly painted = new WeakMap<Offer, { palette: string; canvas: HTMLCanvasElement }>();
@@ -33,30 +33,13 @@ export class PlacesPanel implements Page {
   private open = false;
 
   constructor(private readonly app: App, private readonly done: () => void) {
-    const list = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Places' });
-    for (const [id, name] of TABS) {
-      const b = h('button', { type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': 'places-body', click: () => this.show(id) }, name);
-      this.tabs.set(id, b);
-      list.append(b);
-    }
-    list.addEventListener('keydown', (e) => {
-      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (step === 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const i = TABS.findIndex(([id]) => id === this.tab);
-      this.show(TABS[(i + step + TABS.length) % TABS.length]![0]);
-      this.tabs.get(this.tab)!.focus();
-    });
-    this.element = h('div', {}, list, this.body);
+    this.strip = tabs('Places', TABS, 'places-body', (id) => this.show(id));
+    this.element = h('div', {}, this.strip.element, this.body);
   }
 
   show(tab: Tab = this.tab): void {
     this.tab = tab;
-    for (const [id, b] of this.tabs) {
-      b.setAttribute('aria-selected', String(id === tab));
-      b.tabIndex = id === tab ? 0 : -1;
-    }
+    this.strip.select(tab);
     this.body.setAttribute('aria-labelledby', `tab-${tab}`);
     this.render();
   }

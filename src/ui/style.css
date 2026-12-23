@@ -37,7 +37,7 @@ h2:focus-visible { outline: none; }
 /* The picture */
 
 #app { position: fixed; inset: 0; }
-#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; outline: none; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; outline: none; }
 #view[data-hold="in"] { cursor: zoom-in; }
 #view[data-hold="out"] { cursor: zoom-out; }
 #view[data-drag] { cursor: grabbing; }
@@ -180,6 +180,12 @@ button.thumb:hover, .entry:hover .thumb { box-shadow: 0 0 0 2px var(--accent); }
 .choice:hover { background: var(--well); }
 .choice:has(:checked) { border-color: var(--accent); background: rgb(242 239 230 / 0.08); }
 
+.choices.tight { margin-bottom: 0; }
+.choices.tight .choice { align-content: center; justify-items: center; min-height: 44px; padding: 4px 6px; text-align: center; }
+.choices.of-4 { grid-template-columns: repeat(4, 1fr); }
+.panel .measure { margin-top: 18px; font-variant-numeric: tabular-nums; }
+.panel .measure + .hint { margin-top: 2px; }
+
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 58px; text-align: left; border-top: 1px solid rgb(242 239 230 / 0.09); }
 .switch-text { display: grid; line-height: 1.35; padding: 8px 0; }
 .switch-track { position: relative; width: 40px; height: 22px; flex: none; border-radius: 11px; background: rgb(242 239 230 / 0.2); transition: background 0.15s; }
@@ -196,10 +202,29 @@ button.thumb:hover, .entry:hover .thumb { box-shadow: 0 0 0 2px var(--accent); }
 kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin: 0 4px 2px 0; border: 1px solid var(--line); border-radius: 4px; }
 .keys + h3 ~ p { color: var(--ink-soft); }
 
+/* The studio at work */
+
+.studio { position: absolute; inset: 0; display: grid; justify-items: center; align-content: end; padding: 16px 16px calc(24px + var(--safe-b)); }
+.job { width: min(420px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; padding: 16px 22px 20px; background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; }
+.job:focus:not(:focus-visible) { outline: none; }
+.job h2 { font: 24px/1.3 var(--serif); }
+.job-name { font: 13px/1.5 var(--mono); color: var(--ink-soft); overflow-wrap: anywhere; }
+.progress { height: 4px; margin: 14px 0 8px; border-radius: 2px; overflow: hidden; background: var(--line); }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
+.job-count { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+.result { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px var(--edge) calc(var(--edge) + var(--safe-b)); background: var(--sheet); }
+.result header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.result-stage { flex: 1; min-height: 0; }
+.result-stage > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+
 /* Messages */
 
-.toast { position: absolute; left: 50%; top: 84px; transform: translate(-50%, -8px); padding: 9px 18px; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
-.toast[data-shown] { opacity: 1; transform: translate(-50%, 0); }
+.toast { position: absolute; left: 50%; top: 84px; transform: translate(-50%, -8px); display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 9px 18px; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
+.toast p { min-width: 0; overflow-wrap: anywhere; }
+.toast .button { flex: none; margin: -4px -12px -4px 0; }
+.toast:not([data-shown]) .button { visibility: hidden; }
+.toast[data-shown] { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .leave { position: absolute; top: 16px; right: 16px; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 10px; background: rgb(6 7 12 / 0.6); border-radius: 6px; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 #app[data-state="cinema-awake"] .leave { opacity: 1; visibility: visible; }
 .failure { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 32px; background: #05060a; text-align: center; }
@@ -208,6 +233,7 @@ kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin:
 
 /* Out of the way */
 
+#app[data-state="studio"] :is(.hud, .toast) { opacity: 0; visibility: hidden; }
 #app[data-state="idle"] :is(.bar, .dock, .sights) { opacity: 0; }
 #app[data-state="idle"] .hud::before, #app[data-state="idle"] .hud::after { opacity: 0; }
 #app[data-state="idle"] :is(.bar, .dock, .sights) button { pointer-events: none; }
@@ -237,11 +263,10 @@ kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin:
   .bar { padding: 8px 4px 0 var(--edge); }
   .wordmark { display: none; }
   .left { margin-left: -12px; }
-  .menu { width: 42px; padding: 0; justify-content: center; }
+  .menu { width: 44px; padding: 0; justify-content: center; }
   .menu .icon { display: block; }
   .menu span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .menu[aria-expanded="true"]::after { left: 9px; right: 9px; bottom: 4px; }
-  .left .quiet { width: 38px; }
   .magnification { font-size: 42px; }
   .readout { bottom: calc(158px + var(--safe-b)); }
   .tape { width: 70px; height: 42vh; top: 40%; }
@@ -254,9 +279,13 @@ kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin:
   .toast { top: 64px; }
 }
 
-@media (max-width: 379px) {
-  .menu { width: 38px; }
-  .left .quiet:last-child { display: none; }
+/* Seven tools and three buttons need two rows on a phone. */
+@media (max-width: 479px) {
+  .bar { flex-direction: column; align-items: stretch; padding: 8px 8px 0; }
+  .bar nav { justify-content: space-between; }
+  .left { margin-left: 0; }
+  .hud::before { height: 160px; }
+  .toast { top: 112px; }
 }
 
 @media (max-height: 520px) {

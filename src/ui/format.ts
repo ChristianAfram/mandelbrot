@@ -6,6 +6,15 @@ import { decimal } from '../explore/places';
 const plain = new Intl.NumberFormat('en');
 export const count = (n: number): string => plain.format(Math.round(n));
 
+/** A length of time: "42 s", "3 min 5 s", "1 h 12 min". */
+export function period(seconds: number): string {
+  const s = Math.max(1, Math.round(seconds));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  const m = Math.round(s / 60);
+  return m % 60 === 0 ? `${count(m / 60)} h` : `${count(Math.floor(m / 60))} h ${m % 60} min`;
+}
+
 /** Round to two significant digits, but keep whole numbers whole. */
 const rough = (x: number): string => plain.format(x >= 10 ? Math.round(x) : Number(x.toPrecision(2)));
 
