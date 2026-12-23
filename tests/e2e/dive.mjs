@@ -125,7 +125,7 @@ const took = await settle(page, 900);
 const stopped = await page.evaluate(() => window.__engine.camera.zoom);
 const verdict = await page.evaluate(() => window.__app.verify(48));
 check('after stopping, no pixel is wrong', !!verdict && verdict.wrong === 0 && verdict.points > 0,
-  verdict ? `at 10^${(stopped * Math.log10(2)).toFixed(1)}: ${verdict.points - verdict.wrong} of ${verdict.points} exact, ${verdict.undecidable} undecidable, worst ${verdict.worst.toFixed(4)}, ${verdict.digits} digits, finished after ${took.toFixed(1)} s` : 'nothing to check');
+  verdict ? `at 10^${(stopped * Math.log10(2)).toFixed(1)}: ${verdict.points - verdict.wrong} of ${verdict.points} exact, ${verdict.undecidable} undecidable, off by at most ${verdict.shift.toFixed(4)} pixels, ${verdict.digits} digits, finished after ${took.toFixed(1)} s` : 'nothing to check');
 check('nothing was logged as a warning or an error', complaints.length === 0, complaints[0] ?? '');
 await browser.close();
 finish();

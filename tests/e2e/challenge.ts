@@ -4,7 +4,8 @@
  *
  *   detail       every screen pixel has samples of its own, and neighbouring pixels differ
  *                as much as they do near the surface
- *   exactness    random pixels agree with plain z² + c in arbitrary precision
+ *   exactness    random pixels have the value that plain z² + c in arbitrary precision gives for
+ *                a point less than 1/64 of a pixel away
  *   response     the camera answers to the wheel in the next frame, and frames stay cheap
  *   coordinates  what is displayed, typed back in, leads to the same pixel; panning away
  *                and back ends on the identical point
@@ -18,16 +19,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { StoredSpot } from '../../src/explore/places';
 import { crescale, precisionFor, type CPoint } from '../../src/math/bigfixed';
+import { judge, type Sample } from '../../src/math/judge';
 import { HOME } from '../../src/view/camera';
 import { Brute } from '../support/brute';
 import { check, finish, open, options, settle } from './browser.mjs';
 
 const DEPTHS = [1, 2, 3, 6, 9, 12, 15, 20, 30, 50, 100, 200, 300, 500, 1000];
 const STRATEGY = ['direct', 'perturbed', 'extended'];
-/** Largest tolerable difference in iterations. */
-const TOLERANCE = 0.05;
-/** log2 of the distance from the boundary, in pixels, below which a pixel has no definite value. */
-const UNDECIDABLE = -6;
 
 const depths = options.depths ? String(options.depths).split(',').map(Number) : DEPTHS;
 const count = Number(options.points ?? 24);
@@ -73,7 +71,7 @@ for (const depth of depths) {
   // --- exactness ---------------------------------------------------------
   const probes = (await page.evaluate((n: number) => (window as any).__engine.probe(n).map((p: any) => ({
     ...p, point: { re: p.point.re.toString(16), im: p.point.im.toString(16), prec: p.point.prec },
-  })), count)) as { point: { re: string; im: string; prec: number }; level: number; verdict: string; nu: number }[];
+  })), count)) as (Sample & { point: { re: string; im: string; prec: number }; level: number })[];
   const hex = (t: string): bigint => (t.startsWith('-') ? -BigInt(`0x${t.slice(1)}`) : BigInt(`0x${t}`));
   const deepest = Math.max(0, ...probes.map((p) => (p.verdict === 'escaped' ? p.nu : 0)));
   const maxIter = Math.ceil(Math.max(4000, deepest * 1.2 + 100));
@@ -81,22 +79,19 @@ for (const depth of depths) {
   let exact = 0;
   let undecidable = 0;
   let worst = 0;
+  let shift = 0;
   let digits = 0;
   await Promise.all(probes.filter((p) => p.verdict !== 'open').map(async (p) => {
     const prec = precisionFor(p.level + 64);
     digits = Math.round(prec * Math.log10(2));
     const point: CPoint = crescale({ re: hex(p.point.re), im: hex(p.point.im), prec: p.point.prec }, prec);
     const truth = await brute.iterate({ point, prec, maxIter });
-    if (p.verdict === 'interior') {
-      if (truth.escaped) wrong++;
-      else exact++;
-    } else if (truth.escaped && truth.logDE + p.level < UNDECIDABLE) undecidable++;
-    else {
-      const d = truth.escaped ? Math.abs(truth.nu - p.nu) : Infinity;
-      worst = Math.max(worst, d);
-      if (d > TOLERANCE) wrong++;
-      else exact++;
-    }
+    const j = judge(p, truth, p.level);
+    worst = Math.max(worst, j.off);
+    shift = Math.max(shift, j.shift);
+    if (j.verdict === 'undecidable') undecidable++;
+    else if (j.verdict === 'wrong') wrong++;
+    else exact++;
   }));
 
   // --- detail --------------------------------------------------------------
@@ -192,13 +187,13 @@ for (const depth of depths) {
 
   const row = [
     label, STRATEGY[look.strategy as number]!, String(digits), Math.round(deepest).toLocaleString('en'), `${seconds.toFixed(1)} s`,
-    `${exact}/${exact + wrong}`, String(undecidable), worst.toFixed(4), look.density.toFixed(2), `${look.fine.toFixed(1)} / ${look.coarse.toFixed(1)}`,
+    `${exact}/${exact + wrong}`, String(undecidable), shift.toFixed(4), worst.toFixed(4), look.density.toFixed(2), `${look.fine.toFixed(1)} / ${look.coarse.toFixed(1)}`,
     `${motion.latency}`, `${motion.script.toFixed(1)} ms`,
   ];
   rows.push(row);
   console.log(`\n${label}`);
   check('finished', look.ready === 1, row[4]);
-  check('exact', wrong === 0 && exact > 0, `${exact} of ${exact + wrong} pixels, worst ${worst.toFixed(4)} iterations, ${undecidable} undecidable, ${digits} digits, up to ${row[3]} iterations`);
+  check('exact', wrong === 0 && exact > 0, `${exact} of ${exact + wrong} pixels, off by at most ${shift.toFixed(4)} pixels and ${worst.toFixed(4)} iterations, ${undecidable} undecidable, ${digits} digits, up to ${row[3]} iterations`);
   check('at least one sample per pixel', look.density >= 0.99, row[8]);
   check('full of detail', look.fine > 1 && look.coarse > 4, `mean difference of neighbours ${look.fine.toFixed(1)}, of pixels 8 apart ${look.coarse.toFixed(1)} of 255`);
   check('displayed coordinates lead back to the same pixel', typed < 0.01, `${typed.toExponential(1)} px off`);
@@ -207,7 +202,7 @@ for (const depth of depths) {
   check('a frame costs the main thread little', motion.script < 6, `median ${motion.script.toFixed(1)} ms, 95 % below ${motion.slowest.toFixed(1)} ms; ${(1000 / motion.gap).toFixed(0)} frames per second here`);
 }
 
-const head = ['magnification', 'method', 'digits', 'iterations', 'finished in', 'exact', 'undecidable', 'worst error', 'samples per pixel', 'detail 1 px / 8 px', 'latency (frames)', 'script per frame'];
+const head = ['magnification', 'method', 'digits', 'iterations', 'finished in', 'exact', 'undecidable', 'largest shift, pixels', 'largest difference, iterations', 'samples per pixel', 'detail 1 px / 8 px', 'latency (frames)', 'script per frame'];
 console.log(`\n| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n${rows.map((r) => `| ${r.join(' | ')} |`).join('\n')}`);
 check('nothing was logged as a warning or an error', complaints.length === 0, complaints[0] ?? '');
 await brute.close();

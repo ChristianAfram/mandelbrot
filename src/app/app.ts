@@ -11,6 +11,7 @@ import type { Nucleus } from '../explore/planner';
 import { Studio } from '../export/studio';
 import { PALETTES, type Palette } from '../gpu/palettes';
 import { crescale, precisionFor } from '../math/bigfixed';
+import { judge } from '../math/judge';
 import { platform } from '../platform';
 import { Controls } from './controls';
 import { Discovery, THUMB, type Sight } from './discovery';
@@ -46,6 +47,8 @@ export interface Verdict {
   undecidable: number;
   /** Largest difference, in iterations. */
   worst: number;
+  /** How far away, in pixels, the exact picture has the value of the pixel that is furthest off. */
+  shift: number;
   /** Decimal digits carried by the brute-force computation. */
   digits: number;
   iterations: number;
@@ -326,8 +329,7 @@ export class App {
   /**
    * Compare random pixels of the picture with plain iteration of z² + c in
    * arbitrary precision: no perturbation, no shortcuts. Pixels within a 64th of a
-   * pixel of the boundary are counted but not judged, because there the slightest
-   * change of the coordinates changes the result.
+   * pixel of the boundary are counted but not judged, see `judge`.
    */
   async verify(points = 32): Promise<Verdict | null> {
     const probes = this.engine.probe(points).filter((p) => p.verdict !== 'open');
@@ -340,20 +342,15 @@ export class App {
     const truth = await this.engine.compute.call('verify', {
       points: same.map((p) => crescale(p.point, prec)), prec, maxIter, budgetMs: 6000,
     }, 9).promise;
-    const verdict: Verdict = { points: 0, wrong: 0, undecidable: 0, worst: 0, digits: Math.round(prec * Math.log10(2)), iterations: 0 };
+    const verdict: Verdict = { points: 0, wrong: 0, undecidable: 0, worst: 0, shift: 0, digits: Math.round(prec * Math.log10(2)), iterations: 0 };
     truth.forEach((t, i) => {
-      const p = same[i]!;
+      const j = judge(same[i]!, t, level);
       verdict.iterations += t.n;
-      if (p.verdict === 'interior') {
-        verdict.points++;
-        if (t.escaped) verdict.wrong++;
-      } else if (t.escaped && t.logDE + level < -6) verdict.undecidable++;
-      else {
-        verdict.points++;
-        const d = t.escaped ? Math.abs(t.nu - p.nu) : Infinity;
-        if (d > 0.05) verdict.wrong++;
-        verdict.worst = Math.max(verdict.worst, d);
-      }
+      verdict.worst = Math.max(verdict.worst, j.off);
+      verdict.shift = Math.max(verdict.shift, j.shift);
+      if (j.verdict === 'undecidable') verdict.undecidable++;
+      else verdict.points++;
+      if (j.verdict === 'wrong') verdict.wrong++;
     });
     return verdict;
   }

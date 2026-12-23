@@ -166,7 +166,7 @@ try {
     }, spot);
     const v = r.verdict;
     check(`${spot.name}, 10^${r.digits}`, r.calm >= 8 && v !== null && v.wrong === 0 && v.points + v.undecidable >= 16,
-      v ? `${v.points - v.wrong} of ${v.points} pixels exact, largest difference ${v.worst.toFixed(4)} iterations, ${r.seconds.toFixed(1)} s` : 'nothing to compare');
+      v ? `${v.points - v.wrong} of ${v.points} pixels exact, off by at most ${v.shift.toFixed(4)} pixels, ${r.seconds.toFixed(1)} s` : 'nothing to compare');
     await shoot(`place-${n}`);
   }
 

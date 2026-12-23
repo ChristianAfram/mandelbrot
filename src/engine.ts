@@ -14,6 +14,7 @@ import type { Sky } from './explore/service';
 import { Compositor, type Look } from './gpu/compositor';
 import { createTarget, deleteTarget, GpuError, Program, type GL } from './gpu/gl';
 import { Governor } from './gpu/governor';
+import { DE_MIN, DE_STEP } from './gpu/shaders/common';
 import { Strategy, TileIterator } from './gpu/iterator';
 import { PALETTES, type Palette } from './gpu/palettes';
 import { coffset, type CPoint } from './math/bigfixed';
@@ -47,6 +48,8 @@ export interface Probe {
   level: number;
   verdict: 'escaped' | 'interior' | 'open';
   nu: number;
+  /** log2 of the estimated distance from the boundary, in units of that distance between samples. */
+  logDE: number;
 }
 
 export interface EngineEvents {
@@ -518,7 +521,7 @@ export class Engine {
       gl.readPixels(x, y, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texel);
       const n = texel[0]!;
       const verdict = n === INTERIOR ? 'interior' : n === OPEN ? 'open' : 'escaped';
-      return { point, level, verdict, nu: n + (texel[1]! >>> 20) / 4096 };
+      return { point, level, verdict, nu: n + (texel[1]! >>> 20) / 4096, logDE: ((texel[1]! >>> 10) & 1023) / DE_STEP + DE_MIN };
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return probes;

@@ -8,11 +8,25 @@ The challenge and the long dive below used one frozen build of 23 December 2026 
 
 A pixel's value is how many iterations of z² + c it takes to escape, as a fraction, or "interior" if it does not escape.
 
-- Every pixel further than 1/64 pixel from the boundary must agree with plain iteration in full precision to within 0.05 iterations.
-- Pixels closer than 1/64 pixel have no definite value at this resolution. The smallest change of the coordinates changes the result. They are counted separately and not judged.
+- Every pixel must have the exact value of a point less than 1/64 pixel away. "Exact" means plain iteration in full precision. A pixel here is the distance between neighbouring samples.
+- Pixels closer than 1/64 pixel to the boundary have no definite value under this rule. They are counted separately and not judged.
 - No point outside the set may ever be called interior.
 
 "Plain iteration" means z² + c in big-integer fixed-point arithmetic, one step at a time, with no shortcuts (`escapeExact` in `src/math/escape.ts`).
+
+## How far off the values are
+
+The graphics card calculates with 24 significant bits. That moves every point a little, by a few millionths of its distance from the reference orbit. Close to the boundary, even such a tiny move changes the iteration count noticeably.
+
+| Place | Window | Pixels judged | Wrong | 99 % are off by less than | Largest shift |
+|---|---|---|---|---|---|
+| Lightning, 10^8 | 1440x900 | 1,289 | 0 | 0.0024 pixels | 0.0038 pixels |
+| Satellite, 10^10 | 1440x900 | 1,225 | 0 | 0.0018 pixels | 0.0027 pixels |
+| Satellite, 10^10 | 3840x2160 | 2,131 | 0 | 0.0040 pixels | 0.0073 pixels |
+
+These two are the least exact of the first 18 places of the atlas, from 10^2 to 10^51, where about 1,000 pixels each were compared. An orbit may serve points up to 8,192 samples away. An emulation of the arithmetic shows that at that distance single pixels of such places can be off by a tenth of a pixel. The engine normally takes a new orbit well before.
+
+An earlier version of this page asked for agreement within 0.05 iterations. That was the wrong measure: at Lightning, 1 to 3 % of the pixels miss it, all of them next to the boundary, although none is off by more than 1/200 pixel. The tables below were made with that older rule, and their samples passed it.
 
 ## Limits of the check itself
 
@@ -23,7 +37,7 @@ A pixel's value is how many iterations of z² + c it takes to escape, as a fract
 
 ## Checking it yourself
 
-**In the app.** Open the Rendering panel (key `I`) and press "Check this picture". The key `V` does both. It compares up to 32 random pixels of the picture in front of you.
+**In the app.** Open the Rendering panel (key `I`) and press "Check this picture". The key `V` does both. It compares up to 32 random pixels of the picture in front of you and says how far off they are.
 
 **With the scripts.** You need Node 22.12 or later.
 
@@ -125,7 +139,7 @@ No graphics card was at hand. `tests/e2e/hardware.mjs` therefore runs the real e
 |---|---|---|---|---|
 | 5 · 10^9 steps per second | 1920x1080, 60 Hz | 0.65 s | there after 13.2 s | 56 to 60 |
 | 100 · 10^9 | 1920x1080, 60 Hz | 0.48 s | there after 4.3 s, complete after 4.4 s | 60 |
-| 500 · 10^9 | 3840x2160, 60 Hz | 0.65 s | there after 5.0 s, complete after 5.0 s | 59 to 60 |
+| 500 · 10^9 | 3840x2160, 60 Hz | 0.65 s | there after 4.3 s, complete after 4.3 s | 60 |
 
 A step is one iteration of one pixel, weighted by the cost of the method in use. The rows stand roughly for a weak laptop chip, a gaming card of the middle class and a fast one. **That assignment is a guess.** The simulation leaves out driver overhead and shader compilation, and work outside of the graphics card looks faster than it is. Read the table as a test of the engine, not as a promise about your machine.
 

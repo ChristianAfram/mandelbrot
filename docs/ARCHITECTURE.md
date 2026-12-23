@@ -67,7 +67,7 @@ These are numerical tests with safety margins, not formal proofs. A point that p
 
 `gpu/governor.ts` sets the budget of each frame. It uses GPU timer queries where the browser offers them, and otherwise separates the cost of iteration and drawing by regression over recent frames. Finished work is detected with fences and asynchronous readbacks, so the main loop does not wait for the GPU. The exception is the exact check, which reads single pixels synchronously.
 
-The budget follows the measured time per step, with a few precautions. It grows by at most 35 % per frame, and halves when the card falls behind. Timers that count too coarsely and read zero still count as a short time. Tiny passes are not used as a measure, because they show only what it costs to start one. After a second without work the budget starts lower, since the card may have clocked down. `tests/e2e/hardware.mjs` runs the engine against a simulated card of any speed and shows how busy it is.
+The budget follows the measured time per step, with a few precautions. The clock starts with the first command of a frame, because some renderers, such as WebKitGTK without a graphics card, do the work while they are called. It grows by at most 35 % per frame, and halves when the card falls behind. Timers that count too coarsely and read zero still count as a short time. Tiny passes are not used as a measure, because they show only what it costs to start one. After a second without work the budget starts lower, since the card may have clocked down. `tests/e2e/hardware.mjs` runs the engine against a simulated card of any speed and shows how busy it is.
 
 ## Adaptive limits and resolution
 

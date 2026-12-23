@@ -97,6 +97,7 @@ export function describe(v: Verdict): string {
   const skipped = v.undecidable > 0 ? ` ${count(v.undecidable)} more lie on the boundary itself, where no finite number of digits decides.` : '';
   if (v.points === 0) return `All ${count(v.undecidable)} pixels picked lie on the boundary itself. Try again for others.`;
   if (v.wrong > 0) return `${v.wrong} of ${v.points} pixels differ from the exact result, ${effort}.${skipped}`;
-  const worst = v.worst > 0 ? ` The largest difference was ${v.worst < 0.0005 ? 'less than 0.001' : v.worst.toFixed(3)} iterations.` : '';
-  return `${v.points} of ${v.points} pixels are right, ${effort}.${worst}${skipped}`;
+  // Rounding moves points a little, so this is the honest way to say how exact a value is.
+  const shift = v.worst > 0 ? ` Each has the exact value of a point less than ${(Math.floor(v.shift * 1000 + 1) / 1000).toFixed(3)} pixels away.` : '';
+  return `${v.points} of ${v.points} pixels are right, ${effort}.${shift}${skipped}`;
 }
