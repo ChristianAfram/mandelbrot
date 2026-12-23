@@ -103,6 +103,19 @@ try {
   check('The native core is in use', about.native);
   check('Planning runs in a worker', about.threaded);
 
+  // The web view of Linux has its video encoders from GStreamer, which the installers must bring along.
+  const codecs = await app.run(async () => {
+    const can = async (codec, more) => {
+      try {
+        return (await VideoEncoder.isConfigSupported({ codec, width: 1280, height: 720, framerate: 30, bitrate: 5e6, ...more })).supported === true;
+      } catch {
+        return false;
+      }
+    };
+    return { vp9: await can('vp09.00.31.08'), h264: await can('avc1.640028', { avc: { format: 'avc' } }) };
+  });
+  check('Films can be encoded', codecs.vp9 || codecs.h264, `VP9 ${codecs.vp9 ? 'yes' : 'no'}, H.264 ${codecs.h264 ? 'yes' : 'no'}`);
+
   const numbers = String(options.places ?? '2,11,14,22,24').split(',').map(Number);
   for (const n of numbers) {
     const spot = places[n - 1];

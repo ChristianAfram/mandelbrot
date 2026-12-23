@@ -98,9 +98,10 @@ jobs:
       WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
       NO_AT_BRIDGE: '1'
     steps:
+      # With the graphics libraries that every desktop has and an AppImage does not bring itself.
       - name: Install a virtual screen
         run: |
-          dnf install -y git tar xorg-x11-server-Xvfb xorg-x11-xauth openbox mesa-dri-drivers mesa-libGL mesa-libEGL dejavu-sans-fonts which
+          dnf install -y git tar xorg-x11-server-Xvfb xorg-x11-xauth openbox mesa-dri-drivers mesa-libGL mesa-libEGL libglvnd-gles dejavu-sans-fonts which
           cat /etc/fedora-release
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -115,14 +116,14 @@ jobs:
           bash .github/start-appimage.sh installers/*.AppImage
       - name: Install the rpm
         run: |
-          rpm -qp --requires installers/*.rpm
+          rpm -qp --requires --recommends installers/*.rpm
           dnf install -y installers/*.rpm
           if ldd /usr/bin/infinite-mandelbrot | grep 'not found'; then exit 1; fi
       - name: Install the test tools
         run: |
           dnf install -y nodejs /usr/bin/WebKitWebDriver
           rpm -qf /usr/bin/WebKitWebDriver
-          rpm -q webkit2gtk4.1
+          rpm -q webkit2gtk4.1 gstreamer1-plugins-good gstreamer1-plugin-openh264
       - name: Test the installed application
         # Software rendering is slow, so only a few places; 22 is deeper than 10^100.
         run: |
@@ -146,9 +147,12 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev librsvg2-dev libxdo-dev patchelf file \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-            xvfb xauth openbox libgl1-mesa-dri
+          # The AppImage takes along whatever GStreamer plugins are installed: without recommended
+          # packages there are no others than these, whose licences allow it.
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev \
+            librsvg2-dev librsvg2-common libxdo-dev patchelf file \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            webkit2gtk-driver xvfb xauth openbox libgl1-mesa-dri
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -166,6 +170,22 @@ jobs:
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
           NO_AT_BRIDGE: '1'
         run: bash .github/start-appimage.sh desktop/target/release/bundle/appimage/*.AppImage
+      # Only here does the system's WebKit driver match the WebKit inside the AppImage.
+      - name: Test the AppImage from the inside
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
+          NO_AT_BRIDGE: '1'
+        run: |
+          app=$(realpath desktop/target/release/bundle/appimage/*.AppImage)
+          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" bash -c \
+            'openbox & sleep 1; exec node tests/e2e/desktop.mjs "$1" --places=2,22 --pictures=pictures' _ "$app"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-appimage
+          path: pictures
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           name: installer-linux-appimage
