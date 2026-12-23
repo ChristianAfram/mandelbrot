@@ -7,7 +7,7 @@
 import {
   bigFromFloatExp, bigToFloatExp, cpoint, crescale, csub, precisionFor, type CPoint,
 } from '../math/bigfixed';
-import { feLog2, feMul, feNormalize, feToNumber, type FloatExp } from '../math/floatexp';
+import { feMul, feNormalize, feToNumber, type FloatExp } from '../math/floatexp';
 import { Flight } from './flight';
 
 /** The part of the plane that the home view must show. */
@@ -344,15 +344,4 @@ export class Camera {
     }
     return { center, scale, roll: this.roll, w: this.w, h: this.h };
   }
-}
-
-/** log2 |a − b|, −∞ when equal. */
-export function distanceLog2(a: CPoint, b: CPoint): number {
-  const d = csub(a, b);
-  const x = feLog2(bigToFloatExp(d.re, d.prec));
-  const y = feLog2(bigToFloatExp(d.im, d.prec));
-  const hi = Math.max(x, y);
-  if (hi === -Infinity) return hi;
-  const lo = Math.min(x, y);
-  return hi + 0.5 * Math.log2(1 + 4 ** Math.max(lo - hi, -200));
 }

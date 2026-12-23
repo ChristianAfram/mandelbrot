@@ -3,7 +3,6 @@
  * the altimeter tape in a cockpit. Deeper is further down.
  */
 
-import { arrivalLog2, type Leg } from '../explore/planner';
 
 const PX_PER_DECADE = 26;
 const LOG = Math.log2(10);
@@ -22,11 +21,6 @@ export class Tape {
   constructor() {
     this.element.className = 'tape';
     this.element.setAttribute('aria-hidden', 'true');
-  }
-
-  /** Minibrots on the course ahead, as marks. */
-  static course(path: readonly Leg[], zoomForRadius: (radiusLog2: number) => number): Mark[] {
-    return path.map((leg) => ({ zoom: zoomForRadius(arrivalLog2(leg.nucleus)), kind: 'ahead' }));
   }
 
   draw(zoom: number, marks: readonly Mark[], accent: string): void {

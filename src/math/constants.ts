@@ -4,7 +4,6 @@ export const BAILOUT_SQ = 2 ** (2 * BAILOUT_LOG2);
 
 /** Orbit values smaller than this are stored as mantissa + exponent. */
 export const TINY_LOG2 = -48;
-export const TINY = 2 ** TINY_LOG2;
 
 /** Exponent marking an exact zero in the orbit (z₀, or the end of a period). */
 export const ZERO_EXP = -(2 ** 29);

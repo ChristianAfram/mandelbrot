@@ -208,7 +208,7 @@ kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin:
 
 /* Out of the way */
 
-#app[data-state="idle"] :is(.bar, .dock, .sights, .hud::before, .hud::after) { opacity: 0; }
+#app[data-state="idle"] :is(.bar, .dock, .sights) { opacity: 0; }
 #app[data-state="idle"] .hud::before, #app[data-state="idle"] .hud::after { opacity: 0; }
 #app[data-state="idle"] :is(.bar, .dock, .sights) button { pointer-events: none; }
 .analogy, .coordinates { transition: opacity 0.7s; }
@@ -252,6 +252,11 @@ kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin:
   .panel-content { padding: 4px var(--edge) calc(20px + var(--safe-b)); }
   .panel header { padding-left: var(--edge); }
   .toast { top: 64px; }
+}
+
+@media (max-width: 379px) {
+  .menu { width: 38px; }
+  .left .quiet:last-child { display: none; }
 }
 
 @media (max-height: 520px) {

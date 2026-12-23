@@ -1,6 +1,5 @@
 import type { Leg, Nucleus } from '../explore/planner';
-import type { Preview } from '../explore/preview';
-import type { Destination, DiscoverArgs, Find, LegArgs, PreviewArgs, ScanArgs } from '../explore/service';
+import type { Destination, DiscoverArgs, Find, LegArgs, ScanArgs } from '../explore/service';
 import type { CPoint } from '../math/bigfixed';
 import type { OrbitEnd } from '../math/orbit';
 
@@ -65,8 +64,6 @@ export interface Calls {
   resolve: [Find, Nucleus | null];
   /** Invent a destination. */
   discover: [DiscoverArgs, Destination | null];
-  /** Render a thumbnail. */
-  preview: [PreviewArgs, Preview];
 }
 
 export type ToWorker =

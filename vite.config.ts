@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 /**
  * Puts scripts and styles into the page, so that the build is one HTML file that
@@ -42,5 +43,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 4000,
     modulePreload: false,
     reportCompressedSize: false,
+  },
+  test: {
+    include: ['tests/unit/**/*.test.ts'],
+    // Ground truth is computed with plain big integers, which takes its time.
+    testTimeout: 60_000,
   },
 });
