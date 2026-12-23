@@ -209,8 +209,15 @@ jobs:
           $view = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
           "WebView2 $($view.pv)"
       - run: npm install --no-save playwright
+      # The runner is an administrator, and WebView2 takes switches for an elevated application
+      # only from the machine's policy, not from the environment.
+      - name: Open the debugging port for the test
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name 'infinite-mandelbrot.exe' -Value '--remote-debugging-port=9222'
       - name: Test the installed application
-        run: node tests/e2e/desktop.mjs "$env:APP" --places=2,14,22 --pictures=pictures
+        run: node tests/e2e/desktop.mjs "$env:APP" --port=9222 --places=2,14,22 --pictures=pictures
       - uses: actions/upload-artifact@v7
         if: always()
         with:

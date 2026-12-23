@@ -1,7 +1,7 @@
 /**
  * Runs the desktop application itself and checks it from the inside.
  *
- *   node tests/e2e/desktop.mjs [program] [--places=2,8,14] [--pictures=folder]
+ *   node tests/e2e/desktop.mjs [program] [--places=2,8,14] [--pictures=folder] [--port=9222]
  *
  * Linux:   needs WebKitWebDriver (Fedora: webkitgtk-driver, Debian: webkit2gtk-driver)
  *          and a display, which may be a virtual one: xvfb-run -a node …
@@ -68,10 +68,10 @@ async function webkit() {
 
 /** Start the application and talk to its WebView2 the way developer tools do. */
 async function webview2() {
-  const port = 9300 + (process.pid % 200);
-  // Whoever calls may have switches of their own, for a machine without a graphics card for instance.
-  const switches = [process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, `--remote-debugging-port=${port}`].filter(Boolean).join(' ');
-  const app = spawn(program, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: switches } });
+  // An application started by an administrator ignores the variable below; the same switch then
+  // has to come from the registry, which needs a port that is known beforehand.
+  const port = Number(options.port ?? 9300 + (process.pid % 200));
+  const app = spawn(program, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
   const browser = await until('the start of the application', () => playwright().chromium.connectOverCDP(`http://127.0.0.1:${port}`), 60);
   const page = await until('the page', () => browser.contexts()[0]?.pages()[0], 30);
   return {
