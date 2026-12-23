@@ -58,8 +58,8 @@ describe('links to a view', () => {
       expect(decodeLink(link)?.name).toBe(name);
     }
     expect(decodeLink(encodeLink(view({ name: 'x'.repeat(500) })))?.name).toBe('x'.repeat(80));
-    // Half of a character, cut apart at the limit.
-    expect(decodeLink(encodeLink(view({ name: `${'x'.repeat(79)}\ud83c\udf00` })))?.name).toBe(`${'x'.repeat(79)}\ufffd`);
+    // Half of a character, cut apart at the limit, is left out.
+    expect(decodeLink(encodeLink(view({ name: `${'x'.repeat(79)}\ud83c\udf00` })))?.name).toBe('x'.repeat(79));
   });
 
   it('carry every place of the atlas', () => {
