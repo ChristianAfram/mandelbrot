@@ -46,8 +46,8 @@ export interface Job {
 
 export type Outcome =
   | { state: 'saved'; name: string; /** Opens the folder; only in the desktop application. */ reveal: (() => void) | null }
-  /** The page may not save files by itself. Whoever shows the file gives its address back in the end. */
-  | { state: 'ready'; name: string; kind: Job['kind']; url: string }
+  /** The page may not save files by itself. */
+  | { state: 'ready'; name: string; kind: Job['kind']; file: Blob }
   | { state: 'discarded' }
   | { state: 'failed'; message: string };
 
@@ -172,8 +172,8 @@ export class Studio {
         return { state: 'discarded' };
       }
       await sink.finish();
-      const { name, reveal, url } = sink;
-      return url === undefined ? { state: 'saved', name, reveal } : { state: 'ready', name, kind, url };
+      const { name, reveal, file } = sink;
+      return file ? { state: 'ready', name, kind, file } : { state: 'saved', name, reveal };
     } catch (error) {
       await sink.discard().catch(() => {});
       return { state: 'failed', message: error instanceof Error ? error.message : String(error) };

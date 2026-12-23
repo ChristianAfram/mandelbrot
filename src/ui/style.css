@@ -215,7 +215,7 @@ kbd { display: inline-block; font: 13px/1.5 var(--sans); padding: 0 6px; margin:
 
 .result { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px var(--edge) calc(var(--edge) + var(--safe-b)); background: var(--sheet); }
 .result header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.result header .quiet { flex: none; }
+.result header div { display: flex; align-items: center; gap: 8px; flex: none; }
 .result-stage { flex: 1; min-height: 0; }
 .result-stage > * { display: block; width: 100%; height: 100%; object-fit: contain; }
 

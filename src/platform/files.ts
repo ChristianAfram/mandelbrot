@@ -11,8 +11,8 @@ export interface Sink {
   discard(): Promise<void>;
   /** Shows the finished file in its folder, where that is possible. */
   readonly reveal: (() => void) | null;
-  /** Address of the finished file, if the page may not save it by itself. */
-  readonly url?: string | undefined;
+  /** The finished file, if the page may not save it by itself. */
+  readonly file?: Blob | undefined;
 }
 
 const TYPES: Record<string, string> = { mp4: 'video/mp4', png: 'image/png' };
@@ -33,7 +33,7 @@ const embedded = (): boolean => {
 /** Collects a file in the browser and downloads it at the end. */
 class Download implements Sink {
   readonly reveal = null;
-  url: string | undefined;
+  file: Blob | undefined;
   private readonly blobs: Blob[] = [];
   private parts: Uint8Array<ArrayBuffer>[] = [];
   private size = 0;
@@ -55,9 +55,10 @@ class Download implements Sink {
 
   finish(): Promise<void> {
     this.flush();
-    const url = URL.createObjectURL(new Blob(this.blobs, { type: typeOf(this.name) }));
-    if (embedded()) this.url = url;
+    const file = new Blob(this.blobs, { type: typeOf(this.name) });
+    if (embedded()) this.file = file;
     else {
+      const url = URL.createObjectURL(file);
       const link = document.createElement('a');
       link.href = url;
       link.download = this.name;
@@ -102,6 +103,23 @@ export async function createInBrowser(name: string, kind: string): Promise<Sink 
     }
   }
   return new Download(name);
+}
+
+/** Whoever embeds the page may offer to save files for it, as claude.ai does. */
+interface Host {
+  claude?: { use(name: 'downloads'): Promise<{ save(file: { filename: string; data: Blob }): Promise<unknown> } | null> };
+}
+
+export type Saved = 'saved' | 'declined' | 'busy' | 'impossible';
+
+/** Null if nobody offers it. Whoever is there gets asked again for each file, so call it from a click. */
+export async function saverOfHost(): Promise<((name: string, file: Blob) => Promise<Saved>) | null> {
+  const downloads = await (window as Host).claude?.use('downloads').catch(() => null);
+  if (!downloads) return null;
+  return (filename, data) => downloads.save({ filename, data }).then(
+    () => 'saved' as const,
+    (e: { code?: string } | null) => (e?.code === 'declined' ? 'declined' : e?.code === 'rate_limited' ? 'busy' : 'impossible'),
+  );
 }
 
 /** See desktop/app/src/files.rs. */
