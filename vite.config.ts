@@ -45,7 +45,7 @@ export default defineConfig({
     reportCompressedSize: false,
   },
   test: {
-    include: ['tests/unit/**/*.test.ts'],
+    include: ['tests/{unit,native}/**/*.test.ts'],
     // Ground truth is computed with plain big integers, which takes its time.
     testTimeout: 60_000,
   },

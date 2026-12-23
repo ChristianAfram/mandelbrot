@@ -4,9 +4,10 @@
  * nothing is computed twice.
  */
 
+import { help } from '../math/assist';
 import { crescale, precisionFor, type CPoint } from '../math/bigfixed';
 import { ReferenceOrbit } from '../math/orbit';
-import { slice, type Task } from '../math/task';
+import { slice, wait, type Task } from '../math/task';
 import {
   arrivalLog2, ORIGIN, pin, planLeg, randomizer, sight, type Guide, type Leg, type Nucleus, type Station,
 } from './planner';
@@ -31,8 +32,11 @@ export class OrbitCache {
     const { orbit } = hit;
     const target = period > 0 ? period + 1 : length;
     while (orbit.end === 'open' && orbit.length < target) {
-      orbit.advance(target, slice.deadline);
-      yield;
+      if (help.assistant) orbit.adopt(yield* wait(help.assistant.orbit({ center, period, length: target })));
+      else {
+        orbit.advance(target, slice.deadline);
+        yield;
+      }
     }
     let total = 0;
     for (let i = 0; i < this.list.length; i++) {
