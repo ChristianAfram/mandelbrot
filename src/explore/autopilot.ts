@@ -56,7 +56,17 @@ export class Autopilot {
   /** Octaves left to the minibrot ahead. */
   get remaining(): number {
     const { leg } = this;
-    return leg ? this.engine.camera.radiusLog2 - arrivalLog2(leg.nucleus) : 0;
+    return leg ? Math.max(0, this.engine.camera.radiusLog2 - arrivalLog2(leg.nucleus)) : 0;
+  }
+
+  /** How much of the current leg has been flown, 0..1. The camera may turn off before the end. */
+  get progress(): number {
+    const { leg } = this;
+    if (!leg) return 0;
+    const next = this.path[this.index + 1];
+    const end = next ? Math.max(Autopilot.turn(next), arrivalLog2(leg.nucleus)) : arrivalLog2(leg.nucleus);
+    const start = Autopilot.turn(leg);
+    return Math.min(1, Math.max(0, (start - this.engine.camera.radiusLog2) / Math.max(1e-6, start - end)));
   }
 
   /** Start, or resume, an endless dive from wherever the camera is. */

@@ -6,7 +6,9 @@
  * state, so work of any size is cut into passes that fit the frame budget. A job
  * can be dropped between any two passes at no cost, and a tile whose pixels are
  * still escaping when it reaches its iteration limit simply continues from where
- * it stopped with a higher limit.
+ * it stopped with a higher limit. Where the budget is too small for a worthwhile
+ * number of steps on a whole tile, a pass is spread over several frames, a few
+ * rows at a time.
  *
  * Once only a few pixels of a tile are left, the tile is shown, and those pixels
  * move to a densely packed block where they no longer waste the GPU's time.
@@ -86,6 +88,9 @@ export interface Unit {
   rows: number;
   /** Which of the two state textures holds the current state. */
   side: 0 | 1;
+  /** Rows already done of a pass that is spread over several frames, and its steps. */
+  row: number;
+  stride: number;
   job: Job | null;
   /** Distinguishes successive jobs in the same place. */
   serial: number;
@@ -133,10 +138,20 @@ const LATE_MIN = 16;
 /** Undecided points tolerated at the end. */
 const UNDECIDED_SHARE = 1 / 500;
 /** Rough GPU cost of one loop step per strategy, relative to Direct. */
-const STEP_COST = [1, 2.2, 4];
+const STEP_COST = [1, 5, 7];
 const NOTHING = [0, 0, 0, 0];
 /** Fewer steps than this per pass waste time on loading and storing state. */
-const MIN_STEPS = 96;
+const MIN_STEPS = 192;
+/**
+ * Passes get longer as a tile gets older. The hunts that prove membership have to fit
+ * into one, and the longer an orbit has gone without a verdict, the longer the periods
+ * worth trying.
+ */
+const GROWTH = 0.35;
+/** Least number of rows to work on. */
+const MIN_ROWS = 8;
+/** Once a tile is visible, every doubling of the effort makes its last points less urgent. */
+const FATIGUE = 2500;
 /** A single thread takes this many steps in a few milliseconds. */
 const MAX_STEPS = 8192;
 const BLOCK_ROWS = 4;
@@ -151,6 +166,13 @@ const supplied = (u: Unit): boolean => {
   return strategy === Strategy.Direct || reference!.closed || reference!.length > u.limit + 1;
 };
 const costOf = (u: Unit): number => u.load * STEP_COST[u.job!.spec.strategy]!;
+/** Steps worth taking in one pass. */
+const strideOf = (u: Unit): number =>
+  Math.max(8, Math.min(MAX_STEPS, u.limit - u.steps, Math.max(MIN_STEPS, u.total * GROWTH)));
+const urgency = (u: Unit): number => {
+  const { priority, spec } = u.job!;
+  return priority + (u.publishedAt < 0 ? 0 : FATIGUE * Math.max(0, Math.log2((2 * u.total) / spec.limit)));
+};
 
 export class TileIterator {
   /** Slots for whole tiles, followed by blocks for packed pixels. */
@@ -177,6 +199,7 @@ export class TileIterator {
   private readonly bufC = new Float32Array(MAX_SLOTS * 4);
   private readonly bufD = new Float32Array(MAX_SLOTS * 4);
   private readonly bufE = new Float32Array(MAX_SLOTS * 4);
+  private readonly bufRun = new Float32Array(MAX_SLOTS * 2);
   private readonly bufCopy = new Int32Array(MAX_SLOTS * 4);
   private readonly bufInfo = new Int32Array(MAX_SLOTS * 4);
   private readonly bufWhere = new Uint8Array(BLOCK * BLOCK * 4);
@@ -188,7 +211,8 @@ export class TileIterator {
     private readonly gl: GL,
     readonly tile: number,
     slotCount: number,
-    readonly samples: Target,
+    /** Where finished samples go. May be exchanged while nothing is running. */
+    public samples: Target,
     makeProgram: (label: string, vert: string, frag: string) => Program,
   ) {
     const cols = slotCount <= 4 ? slotCount : slotCount <= 16 ? 4 : 8;
@@ -198,7 +222,7 @@ export class TileIterator {
     this.atlasH = this.pool + BLOCK_ROWS * BLOCK;
     const add = (x: number, y: number, packed: boolean): void => {
       this.units.push({
-        x, y, packed, rows: packed ? 0 : tile, side: 0, job: null, serial: 0, fresh: false, limit: 0, steps: 0,
+        x, y, packed, rows: packed ? 0 : tile, side: 0, row: 0, stride: 0, job: null, serial: 0, fresh: false, limit: 0, steps: 0,
         active: 0, load: 0, drained: false, publishedAt: -1, measuredAt: -1, total: 0,
         members: new Uint16Array(0), summary: null, gathering: false,
       });
@@ -243,13 +267,6 @@ export class TileIterator {
     return this.units.some((u) => u.job !== null);
   }
 
-  /** Pixels known to be still iterating. */
-  get activePixels(): number {
-    let n = 0;
-    for (const u of this.units) if (u.job && !u.drained) n += u.active;
-    return n;
-  }
-
   start(job: Job): boolean {
     const unit = this.units.find((u) => !u.packed && !u.job);
     if (!unit) return false;
@@ -269,6 +286,7 @@ export class TileIterator {
   private occupy(unit: Unit, job: Job): void {
     unit.job = job;
     unit.serial++;
+    unit.row = 0;
     unit.fresh = false;
     unit.drained = false;
     unit.gathering = false;
@@ -301,7 +319,7 @@ export class TileIterator {
     this.work = 0;
     const running = this.units
       .filter((u) => u.job && !u.drained && (supplied(u) || u.total < u.job.spec.reference!.length))
-      .sort((a, b) => a.job!.priority - b.job!.priority);
+      .sort((a, b) => urgency(a) - urgency(b));
     const tiles = running.filter((u) => !u.packed);
     const blocks = running.filter((u) => u.packed);
     const share = tiles.length === 0 ? 1 : blocks.length === 0 ? 0 : PACKED_SHARE;
@@ -319,19 +337,27 @@ export class TileIterator {
   }
 
   private advance(queue: Unit[], budget: number): void {
+    const first = queue[0];
+    if (!first) return;
+    if (costOf(first) * strideOf(first) > budget) {
+      this.advancePart(first, budget);
+      return;
+    }
     // Take as many units as can still advance by a worthwhile number of steps.
     let load = 0;
     let need = 0;
+    let stride = 0;
     let n = 0;
     while (n < queue.length) {
       const u = queue[n]!;
       const cost = costOf(u);
-      if (n > 0 && (load + cost) * MIN_STEPS > budget) break;
+      const longest = Math.max(stride, strideOf(u));
+      if (n > 0 && (load + cost) * longest > budget) break;
+      stride = longest;
       load += cost;
       need = Math.max(need, u.limit - u.steps);
       n++;
     }
-    if (n === 0) return;
     const running = queue.slice(0, n);
     const steps = Math.max(8, Math.min(MAX_STEPS, need, Math.floor(budget / load)));
 
@@ -347,21 +373,39 @@ export class TileIterator {
     this.gl.disable(this.gl.BLEND);
     for (const group of groups.values()) this.pass(group, steps);
     this.work += load * steps;
+    for (const u of running) this.completed(u, steps);
+  }
 
+  /** Work on some rows of a unit. The previous state stays valid until all are done. */
+  private advancePart(u: Unit, budget: number): void {
+    if (u.row === 0) u.stride = Math.round(strideOf(u));
+    const perRow = (costOf(u) * u.stride) / u.rows;
+    const rows = Math.min(u.rows - u.row, Math.max(MIN_ROWS, Math.floor(budget / perRow)));
+    this.gl.disable(this.gl.BLEND);
+    this.pass([u], u.stride, u.row, rows);
+    this.work += perRow * rows;
+    u.row += rows;
+    if (u.row >= u.rows) this.completed(u, u.stride);
+  }
+
+  /** Every pixel of a unit has been taken `steps` further. */
+  private completed(u: Unit, steps: number): void {
+    u.side = (1 - u.side) as 0 | 1;
+    u.row = 0;
+    u.fresh = false;
+    u.total += steps;
+    u.steps = supplied(u) ? u.steps + steps : 0;
     // A step advances every live pixel by at least one iteration, unless it is
     // busy proving membership. After `limit` steps there is hardly anything left
     // to do: show the result right away. The readback decides whether to go on.
-    for (const u of running) {
-      u.total += steps;
-      u.steps = supplied(u) ? u.steps + steps : 0;
-      if (u.steps >= u.limit) {
-        u.drained = true;
-        if (!u.packed) this.publish([u], false);
-      }
+    if (u.steps >= u.limit) {
+      u.drained = true;
+      if (!u.packed) this.publish([u], false);
     }
   }
 
-  private pass(group: Unit[], steps: number): void {
+  /** Issue the draw call for a group of units, or for some rows of a single one. */
+  private pass(group: Unit[], steps: number, row = 0, rows?: number): void {
     const { gl } = this;
     const { strategy, reference } = group[0]!.job!.spec;
     const from = this.state[group[0]!.side]!;
@@ -386,7 +430,9 @@ export class TileIterator {
       this.bufD.set(b ? [b.xx, b.xy, b.yy, 0] : NOTHING, i * 4);
       this.bufE.set(b ? [b.cx, b.cy, b.q, 0] : NOTHING, i * 4);
       this.bufD[i * 4 + 3] = u.packed ? BLOCK : this.tile;
-      this.bufE[i * 4 + 3] = u.rows;
+      this.bufE[i * 4 + 3] = rows ?? u.rows;
+      this.bufRun[i * 2] = u.total;
+      this.bufRun[i * 2 + 1] = row;
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     gl.viewport(0, 0, this.atlasW, this.atlasH);
@@ -399,11 +445,8 @@ export class TileIterator {
     }
     p.i('uSteps', steps).f2('uAtlas', this.atlasW, this.atlasH);
     p.fv4('uA', this.bufA).iv4('uB', this.bufB).fv4('uC', this.bufC).fv4('uD', this.bufD).fv4('uE', this.bufE);
+    p.fv2('uRun', this.bufRun);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, group.length);
-    for (const u of group) {
-      u.side = (1 - u.side) as 0 | 1;
-      u.fresh = false;
-    }
   }
 
   // -------------------------------------------------------------------------

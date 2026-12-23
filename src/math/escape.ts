@@ -3,8 +3,9 @@
  *
  *  · `escapeExact`   plain z² + c in arbitrary precision. No perturbation, no
  *                    approximation. Slow, and therefore the ground truth.
- *  · `Perturbation`  the same algorithm the GPU runs (perturbation + rebasing +
- *                    BLA), in double precision. Used to scout ahead cheaply.
+ *  · `Perturbation`  the GPU's method (perturbation + rebasing + BLA) in double
+ *                    precision, without its Newton proofs for interior points.
+ *                    Used to scout ahead cheaply.
  */
 
 import { bigToNumber, crescale, type CPoint } from './bigfixed';

@@ -94,3 +94,18 @@ export function* nucleusShape(c: CPoint, period: number): Task<NucleusShape> {
   const vy = bx * l2y + by * l2x;
   return { sizeLog2: -(0.5 * Math.log2(vx * vx + vy * vy) + 2 * le), angle: -Math.atan2(vy, vx) };
 }
+
+/** log2 |z_period(c)| by plain iteration at the precision of the point. */
+export function residualLog2(c: CPoint, period: number): number {
+  const sh = BigInt(c.prec);
+  let zr = 0n;
+  let zi = 0n;
+  for (let n = 0; n < period; n++) {
+    const t = ((zr * zr - zi * zi) >> sh) + c.re;
+    zi = ((2n * zr * zi) >> sh) + c.im;
+    zr = t;
+  }
+  const z = new Narrow(c.prec);
+  z.set(zr, zi);
+  return z.log2;
+}

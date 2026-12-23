@@ -68,9 +68,9 @@ export class Program {
   i(name: string, v: number): this { this.gl.uniform1i(this.loc(name), v); return this; }
   f(name: string, v: number): this { this.gl.uniform1f(this.loc(name), v); return this; }
   f2(name: string, x: number, y: number): this { this.gl.uniform2f(this.loc(name), x, y); return this; }
-  f3(name: string, x: number, y: number, z: number): this { this.gl.uniform3f(this.loc(name), x, y, z); return this; }
   f4(name: string, x: number, y: number, z: number, w: number): this { this.gl.uniform4f(this.loc(name), x, y, z, w); return this; }
   i2(name: string, x: number, y: number): this { this.gl.uniform2i(this.loc(name), x, y); return this; }
+  fv2(name: string, v: Float32Array): this { this.gl.uniform2fv(this.loc(name), v); return this; }
   fv4(name: string, v: Float32Array): this { this.gl.uniform4fv(this.loc(name), v); return this; }
   iv4(name: string, v: Int32Array): this { this.gl.uniform4iv(this.loc(name), v); return this; }
 

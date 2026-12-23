@@ -151,6 +151,12 @@ export class BlaBuilder {
     this.lc[level] = lc;
   }
 
+  /** Replace everything by a table built elsewhere. */
+  adopt(table: Float32Array): void {
+    this.table = table;
+    this.slots = table.length / 8;
+  }
+
   private store(
     level: number, index: number, ax: number, ay: number, bx: number, by: number,
     ae: number, be: number, lr: number, lc: number,

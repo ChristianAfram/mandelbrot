@@ -4,9 +4,10 @@
  * nothing is computed twice.
  */
 
+import { help } from '../math/assist';
 import { crescale, precisionFor, type CPoint } from '../math/bigfixed';
 import { ReferenceOrbit } from '../math/orbit';
-import { slice, type Task } from '../math/task';
+import { slice, wait, type Task } from '../math/task';
 import {
   arrivalLog2, ORIGIN, pin, planLeg, randomizer, sight, type Guide, type Leg, type Nucleus, type Station,
 } from './planner';
@@ -31,8 +32,11 @@ export class OrbitCache {
     const { orbit } = hit;
     const target = period > 0 ? period + 1 : length;
     while (orbit.end === 'open' && orbit.length < target) {
-      orbit.advance(target, slice.deadline);
-      yield;
+      if (help.assistant) orbit.adopt(yield* wait(help.assistant.orbit({ center, period, length: target })));
+      else {
+        orbit.advance(target, slice.deadline);
+        yield;
+      }
     }
     let total = 0;
     for (let i = 0; i < this.list.length; i++) {
@@ -106,22 +110,11 @@ export interface Destination {
   preview: Preview;
 }
 
-export interface PreviewArgs {
-  center: CPoint;
-  /** A nucleus in or near the view, if one is known. */
-  guide: Guide | null;
-  radiusLog2: number;
-  roll: number;
-  w: number;
-  h: number;
-}
-
 export function explorer(cache: OrbitCache): {
   leg(a: LegArgs): Task<Leg | null>;
   scan(a: ScanArgs): Task<Find[]>;
   resolve(a: Find): Task<Nucleus | null>;
   discover(a: DiscoverArgs): Task<Destination | null>;
-  preview(a: PreviewArgs): Task<Preview>;
 } {
   const nucleusOrbit = (n: Nucleus): Task<ReferenceOrbit> => cache.get(n.center, n.period);
 
@@ -168,7 +161,7 @@ export function explorer(cache: OrbitCache): {
     const leashLog2 = r - 3.2;
     let limit = 400000;
     for (const probe of probes) {
-      const s = yield* sight(orbit, addOffsets(at, probe), leashLog2, limit, 3);
+      const s = yield* sight(orbit, addOffsets(at, probe), leashLog2, limit, 5);
       if (!s || s.sizeLog2 > r - 1.5) continue;
       // Position in the view, in units of half its height.
       const seen = addOffsets(s.at, { x: -at.x, y: -at.y, e: at.e });
@@ -212,18 +205,9 @@ export function explorer(cache: OrbitCache): {
       if (score > best.score) best = { r, score };
     }
     const roll = (random() - 0.5) * 1.2;
-    const preview = yield* picture(orbit, CENTRE, nucleus.period, best.r, roll, a.w, a.h);
+    const preview = yield* renderPreview(orbit, CENTRE, best.r, { w: a.w, h: a.h, roll, maxIter: nucleus.period * 60 + 8000, maxSteps: 6000 });
     return { center: nucleus.center, radiusLog2: best.r, roll, nucleus, path, gateway: path[0]!.gateway ?? '', preview };
   }
 
-  const picture = (
-    orbit: ReferenceOrbit, at: Offset, period: number, r: number, roll: number, w: number, h: number,
-  ): Task<Preview> => renderPreview(orbit, at, r, { w, h, roll, maxIter: period > 0 ? period * 60 + 8000 : 60000, maxSteps: 6000 });
-
-  function* preview(a: PreviewArgs): Task<Preview> {
-    const { orbit, at } = yield* survey({ ...a, depth: 60000 });
-    return yield* picture(orbit, at, a.guide?.period ?? 0, a.radiusLog2, a.roll, a.w, a.h);
-  }
-
-  return { leg, scan, resolve, discover, preview };
+  return { leg, scan, resolve, discover };
 }

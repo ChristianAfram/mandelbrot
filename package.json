@@ -9,13 +9,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "vitest run tests/unit",
+    "test:watch": "vitest tests/unit",
+    "test:browser": "node tests/e2e/interaction.mjs && node tests/e2e/export.mjs",
+    "test:depth": "tsx tests/e2e/challenge.ts",
+    "native": "cargo build --release --manifest-path desktop/core/Cargo.toml",
+    "test:native": "npm run native && vitest run tests/native"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

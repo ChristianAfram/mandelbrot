@@ -9,10 +9,11 @@
  * descent instead of drifting into empty space.
  */
 
+import { help, type ArriveArgs, type Arrival } from './assist';
 import { bigToFloatExp, crescale, shiftBig, type CPoint } from './bigfixed';
 import { exponentOf, feLog2 } from './floatexp';
 import { Derivative, Narrow } from './narrow';
-import { slice, type Task } from './task';
+import { slice, wait, type Task } from './task';
 
 /** Bits a derivative in double precision can be trusted for after a long orbit. */
 const DOUBLE_BITS = 44;
@@ -25,18 +26,13 @@ interface Step {
   log2: number;
 }
 
-/**
- * z_p(c) / z_p′(c), working with `prec` fractional bits for z and `bits`
- * significant bits for z′. The derivative decides how much a Newton step gains,
- * so a double would limit every step to 50 bits however deep the nucleus lies.
- */
-function* newtonStep(c: CPoint, period: number, prec: number, bits: number): Task<Step | null> {
-  const { re: cr, im: ci } = crescale(c, prec);
+/** Follow z and z′ over one period. Null if the point escapes on the way. */
+export function* arrive({ center, period, bits, long }: ArriveArgs): Task<Arrival | null> {
+  const { re: cr, im: ci, prec } = center;
   const sh = BigInt(prec);
   const sh1 = BigInt(prec - 1);
   const z = new Narrow(prec);
   const D = new Derivative();
-  const long = bits > DOUBLE_BITS;
   let zr = 0n;
   let zi = 0n;
   // z′ = (Dr + i·Di)·2^(De − bits); the double-precision copy supplies the exponents.
@@ -65,13 +61,29 @@ function* newtonStep(c: CPoint, period: number, prec: number, bits: number): Tas
     zi = ((zr * zi) >> sh1) + ci;
     zr = t + cr;
     z.set(zr, zi);
+    if (z.gone) return null;
   }
+  return { zr, zi, Dr, Di, De, x: D.x, y: D.y, e: D.e };
+}
+
+/**
+ * z_p(c) / z_p′(c), working with `prec` fractional bits for z and `bits`
+ * significant bits for z′. The derivative decides how much a Newton step gains,
+ * so a double would limit every step to 50 bits however deep the nucleus lies.
+ */
+function* newtonStep(c: CPoint, period: number, prec: number, bits: number): Task<Step | null> {
+  const long = bits > DOUBLE_BITS;
+  const args = { center: crescale(c, prec), period, bits, long };
+  const arrival = help.assistant ? yield* wait(help.assistant.arrive(args)) : yield* arrive(args);
+  if (!arrival) return null;
+  const { zr, zi, x, y, e, ...D } = arrival;
+  let { Dr, Di, De } = D;
   if (!long) {
     // The mantissas of the double are as good as any other integers.
-    const k = exponentOf(Math.max(Math.abs(D.x), Math.abs(D.y)));
-    Dr = BigInt(Math.round(D.x * 2 ** (60 - k)));
-    Di = BigInt(Math.round(D.y * 2 ** (60 - k)));
-    De = D.e + k;
+    const k = exponentOf(Math.max(Math.abs(x), Math.abs(y)));
+    Dr = BigInt(Math.round(x * 2 ** (60 - k)));
+    Di = BigInt(Math.round(y * 2 ** (60 - k)));
+    De = e + k;
   }
   const scale = long ? bits : 60;
   const den = Dr * Dr + Di * Di;

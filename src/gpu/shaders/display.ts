@@ -35,6 +35,7 @@ uniform vec4 uLook;               /* glow, relief, haze, density: log2 px at whi
 uniform vec2 uLight;              /* light direction, already in plane orientation */
 uniform vec2 uScale;              /* log2 of the line-width unit in px, log2 of the view height in px */
 uniform int uTaps;
+uniform float uWidth;             /* half-width of the filter in px, as far as the taps reach */
 in vec2 vTexel;
 flat in vec2 vInfo;
 layout(location = 0) out vec4 o;
@@ -92,7 +93,7 @@ void main() {
     /* Minified: tent as wide as the pixel footprint, so detail averages instead of sparkling. */
     float h = float(uTaps) * 0.5;
     ivec2 b = ivec2(floor(u + fract(h))) - (uTaps - 1) / 2;
-    float R = max(1.0, min(r, h));
+    float R = max(1.0, min(r * uWidth, h));
     for (int j = 0; j < uTaps; j++) {
       for (int i = 0; i < uTaps; i++) {
         ivec2 q = b + ivec2(i, j);
@@ -168,7 +169,8 @@ export const FINISH_FRAG = HEADER + /* glsl */ `
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
 uniform vec4 uGrade;      /* exposure, bloom, vignette, fade */
-uniform vec2 uView;
+uniform vec4 uPart;       /* what is drawn of the whole picture: origin and size, 0..1 */
+uniform vec2 uView;       /* size of the whole picture, px */
 uniform float uSeed;
 in vec2 vUv;
 layout(location = 0) out vec4 o;
@@ -187,10 +189,27 @@ float hash(vec2 p) {
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z);
 }
+vec3 glow(vec2 at) {
+  if (uPart.z >= 1.0) return textureLod(uBloom, at, 0.0).rgb;
+  /* A small glow stretched over a huge picture: linear filtering would show its
+     grid, a cubic B-spline made of four linear lookups does not. */
+  vec2 size = vec2(textureSize(uBloom, 0));
+  vec2 p = at * size - 0.5;
+  vec2 f = fract(p);
+  p -= f;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  vec2 w1 = (4.0 + 3.0 * f * f * (f - 2.0)) / 6.0;
+  vec2 w3 = f * f * f / 6.0;
+  vec2 lo = w0 + w1, hi = 1.0 - lo;
+  vec2 a = (p - 0.5 + w1 / lo) / size, b = (p + 1.5 + w3 / hi) / size;
+  return (textureLod(uBloom, a, 0.0).rgb * lo.x + textureLod(uBloom, vec2(b.x, a.y), 0.0).rgb * hi.x) * lo.y
+    + (textureLod(uBloom, vec2(a.x, b.y), 0.0).rgb * lo.x + textureLod(uBloom, b, 0.0).rgb * hi.x) * hi.y;
+}
 void main() {
   vec3 c = textureLod(uScene, vUv, 0.0).rgb;
-  c += textureLod(uBloom, vUv, 0.0).rgb * uGrade.y;
-  vec2 q = (vUv - 0.5) * vec2(uView.x / uView.y, 1.0);
+  vec2 at = uPart.xy + vUv * uPart.zw;
+  c += glow(at) * uGrade.y;
+  vec2 q = (at - 0.5) * vec2(uView.x / uView.y, 1.0);
   float v = dot(q, q);
   c *= mix(1.0, 1.0 / (1.0 + 1.6 * v * v + 0.55 * v), uGrade.z);
   c = encode(filmic(c * uGrade.x)) * uGrade.w;

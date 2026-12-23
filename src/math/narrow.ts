@@ -15,6 +15,8 @@ const TOP = 62;
 const TOP_SCALE = 2 ** -TOP;
 /** Down to here the truncated value still has all 53 bits of a double. */
 const PLAIN = 2 ** -9;
+/** An orbit this far out never comes back. */
+const GONE = 2 ** 64;
 
 /** An iterate as (x + iy)·2^e, with e = 0 unless it is tiny. */
 export class Narrow {
@@ -49,6 +51,11 @@ export class Narrow {
     this.x = a.m === 0 || e - a.e > 1000 ? 0 : a.m * 2 ** (a.e - e);
     this.y = b.m === 0 || e - b.e > 1000 ? 0 : b.m * 2 ** (b.e - e);
     this.e = e;
+  }
+
+  /** The orbit has escaped for good. From here on its digits would double with every step. */
+  get gone(): boolean {
+    return Math.abs(this.x) + Math.abs(this.y) > GONE;
   }
 
   /** log2 |z| */

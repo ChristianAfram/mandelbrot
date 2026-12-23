@@ -1,0 +1,13 @@
+[package]
+name = "deepcore"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "The arbitrary-precision loops of Infinite Mandelbrot, compiled to native code"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "deepcore"
+path = "src/main.rs"

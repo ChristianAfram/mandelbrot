@@ -3,24 +3,26 @@
  *
  *   camera → plan tiles → iterate within budget → adapt exposure → paint
  *
- * Nothing in here blocks. Orbits arrive from a worker, GPU results arrive through
- * fences, and whatever is missing is shown as the best coarser data available.
+ * No frame waits for anything. Orbits arrive from a worker, GPU results arrive
+ * through fences, and whatever is missing is shown as the best coarser data
+ * available. Only `probe`, which checks a picture on request, reads back directly.
  */
 
 import type { Guide } from './explore/planner';
 import type { Offset } from './explore/scout';
 import type { Sky } from './explore/service';
 import { Compositor, type Look } from './gpu/compositor';
-import { createTarget, GpuError, Program, type GL } from './gpu/gl';
+import { createTarget, deleteTarget, GpuError, Program, type GL } from './gpu/gl';
 import { Governor } from './gpu/governor';
+import { DE_MIN, DE_STEP } from './gpu/shaders/common';
 import { Strategy, TileIterator } from './gpu/iterator';
 import { PALETTES, type Palette } from './gpu/palettes';
 import { coffset, type CPoint } from './math/bigfixed';
 import { Camera, type Place, type View } from './view/camera';
 import { Exposure } from './view/exposure';
 import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
-import { References } from './view/references';
-import { ComputeClient } from './worker/client';
+import { offsetLog2, REACH, References } from './view/references';
+import { ComputeClient, type NativeCore } from './worker/client';
 
 export type QualityId = 'draft' | 'balanced' | 'high' | 'ultra';
 
@@ -46,18 +48,23 @@ export interface Probe {
   level: number;
   verdict: 'escaped' | 'interior' | 'open';
   nu: number;
+  /** log2 of the estimated distance from the boundary, in units of that distance between samples. */
+  logDE: number;
 }
 
 export interface EngineEvents {
   /** After the camera moved, before anything is drawn. */
   frame?: (dt: number, now: number) => void;
-  /** Fatal graphics problem. */
-  failure?: (message: string) => void;
+  /** The graphics are broken; null once they work again. */
+  failure?: (message: string | null) => void;
 }
 
 /** Markers in the sample format, see shaders/resolve.ts. */
 const INTERIOR = 0xffffffff;
 const OPEN = 0xfffffffe;
+
+/** GPU time per submission while nobody waits for the next frame of the live picture. */
+const WORK_MS = 30;
 
 const DEFAULT_LOOK: Look = {
   base: 0, spread: 1, cycles: 0.36, phase: 0.04, glow: 0.5, density: 0, relief: 0.6, haze: 1,
@@ -66,7 +73,7 @@ const DEFAULT_LOOK: Look = {
 
 export class Engine {
   readonly camera = new Camera();
-  readonly compute = new ComputeClient();
+  readonly compute: ComputeClient;
   readonly exposure = new Exposure();
   readonly look: Look = { ...DEFAULT_LOOK };
   readonly events: EngineEvents = {};
@@ -87,10 +94,15 @@ export class Engine {
   /** Palette cycles per second; 0 keeps still pictures perfectly still. */
   drift = 0;
   fps = 60;
+  /** Somebody computes pictures of their own, see export/stage.ts. The live picture stands still. */
+  claimed = false;
   /** Places to get ready for while the camera is still elsewhere. */
   private ahead: readonly Place[] = [];
   private restless = true;
-  private lost = false;
+  lost = false;
+  /** How often the graphics context was lost. Whatever was made before the last time is gone. */
+  losses = 0;
+  private patience = 0;
   private lastFrame = 0;
   private lastMotion = 0;
   private lastSurvey = 0;
@@ -100,17 +112,25 @@ export class Engine {
   private strain = 0;
   private stopped = false;
 
-  constructor(readonly canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement, native: NativeCore | null = null) {
+    this.compute = new ComputeClient(native);
     this.boot();
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
+      this.losses++;
+      // The textures went with the context: stop computing for them.
+      this.refs.clear();
+      this.governor.dispose();
+      this.patience = window.setTimeout(() => this.events.failure?.('The graphics driver was reset and has not come back yet.'), 6000);
     });
     canvas.addEventListener('webglcontextrestored', () => {
+      window.clearTimeout(this.patience);
       try {
         this.boot();
         this.lost = false;
         this.touch();
+        this.events.failure?.(null);
       } catch (error) {
         this.fail(error);
       }
@@ -126,17 +146,8 @@ export class Engine {
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const make = (label: string, vert: string, frag: string): Program => new Program(gl, label, vert, frag, parallel);
 
-    // Room for one screen at the finest density plus the levels around it.
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const area = Math.max(screen.width * screen.height, window.innerWidth * window.innerHeight) * dpr * dpr;
-    const maxSide = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
-    const cols = Math.floor(maxSide / TILE);
-    const need = Math.min(768, Math.max(224, (area * 2.9 ** 2 * 1.9) / TILE ** 2));
-    const rows = Math.min(cols, Math.ceil(need / cols));
+    const { cols, rows } = this.room(this.usual);
     const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
-
-    // After a lost context nothing on the old one is worth keeping.
-    this.refs?.clear();
     this.refs = new References(gl, this.compute, 96 * 2 ** 20);
     this.compositor = new Compositor(gl, samples, TILE - 4, make);
     this.iterator = new TileIterator(gl, TILE, 16, samples, make);
@@ -147,8 +158,35 @@ export class Engine {
     this.resize();
   }
 
+  /** Tiles for one screen at the finest density plus the levels around it. */
+  private get usual(): number {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const area = Math.max(screen.width * screen.height, window.innerWidth * window.innerHeight) * dpr * dpr;
+    return Math.min(768, Math.max(224, (area * 2.9 ** 2 * 1.9) / TILE ** 2));
+  }
+
+  private room(tiles: number): { cols: number; rows: number } {
+    const cols = Math.floor(Math.min(8192, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number) / TILE);
+    return { cols, rows: Math.min(cols, Math.ceil(tiles / cols)) };
+  }
+
+  /** Make room for at least this many tiles, or go back to the usual number. What was computed before is lost. */
+  furnish(tiles = 0): void {
+    const { gl, iterator, compositor } = this;
+    const { cols, rows } = this.room(Math.max(tiles, this.usual));
+    if (cols * rows === this.pyramid.capacity) return;
+    this.pyramid.clear();
+    deleteTarget(gl, iterator.samples);
+    const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
+    iterator.samples = samples;
+    compositor.samples = samples;
+    this.pyramid = new Pyramid(iterator, this.refs, cols, rows);
+  }
+
   /** Match the canvas to its CSS size. */
   resize(): void {
+    // Whoever has claimed the engine has set the size, and asks for this again in the end.
+    if (this.claimed) return;
     const cssW = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const cssH = Math.max(1, this.canvas.clientHeight || window.innerHeight);
     const dpr = Math.min(QUALITIES[this.quality].maxDpr, window.devicePixelRatio || 1);
@@ -254,7 +292,7 @@ export class Engine {
   private frame(now: number): void {
     const elapsed = now - this.lastFrame;
     this.lastFrame = now;
-    if (this.lost || elapsed <= 0) return;
+    if (this.lost || this.claimed || elapsed <= 0) return;
     const dt = Math.min(0.1, elapsed / 1000);
     this.fps += (1000 / elapsed - this.fps) * 0.05;
     const { camera, pyramid, iterator, governor, compositor } = this;
@@ -301,27 +339,53 @@ export class Engine {
     }
     if (painted || work > 0) governor.submit(work, painted);
 
-    const lag = pyramid.lag;
-    const goal = pyramid.hole > 0.3 ? 0 : Math.min(1, Math.max(0, 1.35 - lag * 0.62));
-    this.pace += (goal - this.pace) * (1 - Math.exp(-dt / 0.35));
+    // Flights are fast: by the time they fall behind it is too late to slow down.
+    const lag = camera.flight ? Math.max(pyramid.lag, pyramid.shortfall(soon)) : pyramid.lag;
+    const goal = pyramid.hole > 0.3 ? 0 : Math.min(1, Math.max(camera.flight?.urge ?? 0, 1.35 - lag * 0.62));
+    this.pace += (goal - this.pace) * (1 - Math.exp(-dt / (goal < this.pace && camera.flight ? 0.12 : 0.35)));
+  }
+
+  /** One round of work on a picture outside of the usual clock. True once nothing is missing. */
+  work(view: View, both: boolean, ahead: View | null): boolean {
+    const { pyramid, iterator, governor } = this;
+    const now = performance.now();
+    governor.poll();
+    iterator.poll();
+    this.provideReferences(now, view, [ahead ?? view]);
+    const done = pyramid.demand(now, view, both, ahead);
+    if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
+    if (governor.inFlight < 3) {
+      governor.grant(WORK_MS);
+      const spent = governor.iterate(() => iterator.run(governor.budget));
+      if (spent > 0) governor.submit(spent, false);
+    }
+    return done;
+  }
+
+  /** The look for the present palette and exposure. */
+  dress(): Look {
+    const { look, exposure, palette } = this;
+    look.base = exposure.base;
+    look.spread = exposure.spread;
+    look.density = exposure.density;
+    look.cycles = palette.cycles;
+    look.glow = palette.glow;
+    look.relief = palette.relief;
+    return look;
   }
 
   paint(now: number, view: View, moving: boolean): void {
-    const { compositor, pyramid, look } = this;
+    const { compositor, pyramid, canvas } = this;
     const tiles = pyramid.paint(now, view, moving);
-    look.base = this.exposure.base;
-    look.spread = this.exposure.spread;
-    look.density = this.exposure.density;
-    look.cycles = this.palette.cycles;
-    look.glow = this.palette.glow;
-    look.relief = this.palette.relief;
+    const look = this.dress();
+    // As many samples as it takes to do justice to the finest level.
     const density = 2 ** (pyramid.finestLevel(view) - view.scale);
     const full = density <= 1.01 ? 2 : density <= 2.05 ? 3 : density <= 3.05 ? 4 : 5;
     // The widest filters are kept for the finished picture.
     const refining = moving || !pyramid.settled || pyramid.fading;
     const taps = moving && this.governor.drawMs > this.governor.refresh * 0.4 ? 2 : refining ? Math.min(3, full) : full;
     if (taps < full) this.restless = true;
-    compositor.draw(tiles, look, view.roll, taps, this.canvas.width, this.canvas.height, Math.random() * 100);
+    compositor.draw(tiles, look, view.roll, { taps, width: 1 }, { fbo: null, w: canvas.width, h: canvas.height }, Math.random() * 100);
   }
 
   /** Lower the internal resolution while moving if drawing alone eats the frame. */
@@ -362,8 +426,12 @@ export class Engine {
       const course = v === coming[coming.length - 1];
       const level = (course ? Math.max(pyramid.targetLevel(v), pyramid.finestLevel(view)) : pyramid.targetLevel(v)) + 1;
       if (level <= DIRECT_MAX) continue;
-      const radius = (Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale);
-      if (!refs.pick(v.center, level, Math.min(radius, 7000), true)) this.requestReference(course ? this.camera.focus : v.center, level);
+      const radius = Math.min((Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale), 7000);
+      if (refs.pick(v.center, level, radius, true)) continue;
+      // An orbit at the point the camera is heading for serves all the way there.
+      const { focus } = this.camera;
+      const direct = course && 2 ** (offsetLog2(focus, v.center) + level) + radius <= REACH;
+      this.requestReference(direct ? focus : v.center, level, radius);
     }
     let used = false;
     for (const u of iterator.units) {
@@ -374,9 +442,10 @@ export class Engine {
     if (used) refs.trim((r) => iterator.units.some((u) => u.job?.spec.reference === r), now);
   }
 
-  private requestReference(center: CPoint, level: number): void {
+  private requestReference(center: CPoint, level: number, radius = TILE / 2): void {
     const now = performance.now();
-    if (now - this.lastRequest < 120) return;
+    // One that serves the purpose may be on its way already.
+    if (now - this.lastRequest < 120 || this.refs.pick(center, level, radius, true)) return;
     this.lastRequest = now;
     this.refs.request(center, level + 64, 0, 4096);
   }
@@ -426,6 +495,22 @@ export class Engine {
     };
   }
 
+  /** A small copy of the current picture, as a data URL. */
+  snapshot(w: number, h: number): string {
+    this.paint(performance.now(), this.renderView(this.camera.view), true);
+    const copy = document.createElement('canvas');
+    copy.width = w;
+    copy.height = h;
+    const ctx = copy.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    // Fill the frame, cropping whatever sticks out.
+    const { width, height } = this.canvas;
+    const k = Math.min(width / w, height / h);
+    ctx.drawImage(this.canvas, (width - w * k) / 2, (height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    this.touch();
+    return copy.toDataURL('image/webp', 0.82);
+  }
+
   /** Read random samples of the finished picture back from the GPU. */
   probe(count: number): Probe[] {
     const { gl, pyramid, iterator } = this;
@@ -436,7 +521,7 @@ export class Engine {
       gl.readPixels(x, y, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texel);
       const n = texel[0]!;
       const verdict = n === INTERIOR ? 'interior' : n === OPEN ? 'open' : 'escaped';
-      return { point, level, verdict, nu: n + (texel[1]! >>> 20) / 4096 };
+      return { point, level, verdict, nu: n + (texel[1]! >>> 20) / 4096, logDE: ((texel[1]! >>> 10) & 1023) / DE_STEP + DE_MIN };
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return probes;

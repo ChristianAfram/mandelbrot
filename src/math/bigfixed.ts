@@ -81,8 +81,12 @@ export function parseBig(text: string, prec: number): bigint {
   const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(t);
   if (!match || (!match[2] && !match[3])) throw new SyntaxError(`not a number: "${text}"`);
   const frac = match[3] ?? '';
+  const digits = (match[2] ?? '') + frac;
   const exp10 = Number(match[4] ?? 0) - frac.length;
-  let v = BigInt((match[2] ?? '') + frac || '0');
+  let v = BigInt(digits);
+  // An exponent of a few letters can ask for a power of ten that takes hours.
+  if (v === 0n || digits.length + exp10 < -Math.LOG10E * Math.LN2 * (prec + 2)) return 0n;
+  if (exp10 > 400) throw new RangeError(`too large: "${text}"`);
   if (exp10 >= 0) {
     v = (v * 10n ** BigInt(exp10)) << BigInt(prec);
   } else {
@@ -129,13 +133,6 @@ export function csub(a: CPoint, b: CPoint): CPoint {
   const x = crescale(a, prec);
   const y = crescale(b, prec);
   return { re: x.re - y.re, im: x.im - y.im, prec };
-}
-
-export function cadd(a: CPoint, b: CPoint): CPoint {
-  const prec = Math.max(a.prec, b.prec);
-  const x = crescale(a, prec);
-  const y = crescale(b, prec);
-  return { re: x.re + y.re, im: x.im + y.im, prec };
 }
 
 /** p + (dx + i·dy)·2^exp, keeping p's precision. */

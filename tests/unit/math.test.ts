@@ -10,24 +10,13 @@ import { solveNucleus } from '../../src/math/nucleus';
 import { ReferenceOrbit } from '../../src/math/orbit';
 import { complete } from '../../src/math/task';
 import { findPeriod, nucleusShape } from '../support/exact';
+import { rng } from '../support/random';
 
 const truth = JSON.parse(readFileSync(new URL('../fixtures/ground-truth.json', import.meta.url), 'utf8')) as {
   orbit: { n: number; re: string; im: string }[];
   escape: { re: string; im: string; n: number }[];
   nuclei: { period: number; seed: [string, string]; re: string; im: string }[];
 };
-
-/** Small deterministic generator so failures are reproducible. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 describe('fixed point', () => {
   it('round-trips decimal strings at hundreds of digits', () => {
@@ -112,6 +101,8 @@ describe('nuclei', () => {
   });
   it('knows the size of the period-2 disc and the period-3 island', () => {
     expect(2 ** complete(nucleusShape(cparse('-1', '0', 128), 2)).sizeLog2).toBeCloseTo(0.5, 10);
+    // From a point that escapes there is no way back, and no end to its digits either.
+    expect(complete(solveNucleus(cparse('0.4', '0.4', 256), 1_000_000, 256, 0))).toBeNull();
     const c = complete(solveNucleus(cparse('-1.75', '0', 128), 3, 128, 0))!;
     expect(2 ** complete(nucleusShape(c, 3)).sizeLog2).toBeCloseTo(0.01903, 3);
   });

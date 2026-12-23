@@ -23,16 +23,11 @@ export function exponentOf(v: number): number {
   return ((u32[1]! >>> 20) & 0x7ff) - 1022 - 64;
 }
 
-/** 2^e for |e| within double range, 0 below it. */
-export function pow2(e: number): number {
-  return e < -1074 ? 0 : 2 ** e;
-}
-
 export function feNormalize(m: number, e: number): FloatExp {
   if (m === 0) return FE_ZERO;
   const x = exponentOf(m);
   // Two-step scaling keeps the multiplication exact for extreme inputs.
-  const scaled = x > 1000 ? m * 2 ** -1000 * 2 ** (1000 - x) : m * 2 ** -x;
+  const scaled = x > 1000 ? m * 2 ** -1000 * 2 ** (1000 - x) : x < -1000 ? m * 2 ** 1000 * 2 ** (-1000 - x) : m * 2 ** -x;
   return { m: scaled, e: e + x };
 }
 

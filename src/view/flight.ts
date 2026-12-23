@@ -21,6 +21,8 @@ export class Flight {
   readonly length: number;
   readonly duration: number;
   private time = 0;
+  /** Real time since the start. */
+  private elapsed = 0;
   private readonly from: CPoint;
   private readonly to: CPoint;
   private readonly z0: number;
@@ -80,6 +82,11 @@ export class Flight {
     return -Math.sign(num) * asinh;
   }
 
+  /** Octaves of zooming from one end to the other, at the rate that prevails where nothing moves sideways. */
+  get octaves(): number {
+    return this.lnD === -Infinity ? this.length : this.length * RHO;
+  }
+
   get destination(): CPoint {
     return this.to;
   }
@@ -98,8 +105,18 @@ export class Flight {
     return (this.at(this.time + h).zoom - this.at(this.time).zoom) / h;
   }
 
-  advance(dt: number): Place {
-    this.time += dt;
+  /**
+   * Least pace. A flight slows down so that the picture can keep up, but where that
+   * would take for ever, a rough picture on the way is better than no arrival.
+   */
+  get urge(): number {
+    return Math.min(0.7, Math.max(0, (this.elapsed / this.duration - 1.2) * 0.6));
+  }
+
+  /** @param pace 0..1, speed relative to the planned one. */
+  advance(dt: number, pace = 1): Place {
+    this.elapsed += dt;
+    this.time += dt * pace;
     return this.at(this.time);
   }
 
@@ -110,12 +127,16 @@ export class Flight {
   private at(time: number): Place {
     const t = Math.min(1, Math.max(0, time / this.duration));
     // Quintic ease: zero velocity and acceleration at both ends.
-    const u = t * t * t * (t * (t * 6 - 15) + 10);
+    return this.along(t * t * t * (t * (t * 6 - 15) + 10));
+  }
+
+  /** The place at a fraction of the way, 0..1. */
+  along(u: number): Place {
     const roll = this.roll0 + this.dRoll * u;
     if (this.lnD === -Infinity) {
-      return { center: t < 1 ? this.blend(u) : this.to, zoom: this.z0 + (this.z1 - this.z0) * u, roll };
+      return { center: u < 1 ? this.blend(u) : this.to, zoom: this.z0 + (this.z1 - this.z0) * u, roll };
     }
-    if (t >= 1) return { center: this.to, zoom: this.z1, roll };
+    if (u >= 1) return { center: this.to, zoom: this.z1, roll };
     const x = this.r0 + (this.r1 - this.r0) * u;
     const zoom = -(this.lnPeak - logCosh(x)) / LN2;
     // Fraction of the way across: peak/(ρ²d) · (tanh x − tanh r0), measured from
