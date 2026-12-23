@@ -23,8 +23,11 @@ The graphics card calculates with 24 significant bits. That moves every point a 
 | Lightning, 10^8 | 1440x900 | 1,289 | 0 | 0.0024 pixels | 0.0038 pixels |
 | Satellite, 10^10 | 1440x900 | 1,225 | 0 | 0.0018 pixels | 0.0027 pixels |
 | Satellite, 10^10 | 3840x2160 | 2,131 | 0 | 0.0040 pixels | 0.0073 pixels |
+| Satellite, 10^10, dragged four screens to the side, draft quality | 1440x900 | 1,472 | 0 | 0.0050 pixels | 0.0082 pixels |
 
-These two are the least exact of the first 18 places of the atlas, from 10^2 to 10^51, where about 1,000 pixels each were compared. An orbit may serve points up to 8,192 samples away. An emulation of the arithmetic shows that at that distance single pixels of such places can be off by a tenth of a pixel. The engine normally takes a new orbit well before.
+These two are the least exact of the first 18 places of the atlas, from 10^2 to 10^51, where about 1,000 pixels each were compared.
+
+**Known weakness.** The shift grows with the distance from the reference orbit, and one orbit serves points up to 8,192 samples away. A picture can reach that far out after long drags to the side, and at times while zooming in by hand. An emulation of the arithmetic shows that the limit of 1/64 pixel is then exceeded in places. At Satellite, more than one pixel in ten was off by 0.02 pixels or more, and a single one by 0.4. The eye does not see that, but the check in the app may report such a pixel as wrong. The remedy is to start a new orbit earlier wherever orbits are cheap.
 
 An earlier version of this page asked for agreement within 0.05 iterations. That was the wrong measure: at Lightning, 1 to 3 % of the pixels miss it, all of them next to the boundary, although none is off by more than 1/200 pixel. The tables below were made with that older rule, and their samples passed it.
 
