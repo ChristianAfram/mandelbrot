@@ -6,9 +6,10 @@ import {
 import { BAILOUT_SQ } from '../../src/math/constants';
 import { escapeExact, Perturbation, Status } from '../../src/math/escape';
 import { exponentOf, feNormalize, feToNumber } from '../../src/math/floatexp';
-import { findPeriod, nucleusShape, solveNucleus } from '../../src/math/nucleus';
+import { solveNucleus } from '../../src/math/nucleus';
 import { ReferenceOrbit } from '../../src/math/orbit';
 import { complete } from '../../src/math/task';
+import { findPeriod, nucleusShape } from '../support/exact';
 
 const truth = JSON.parse(readFileSync(new URL('../fixtures/ground-truth.json', import.meta.url), 'utf8')) as {
   orbit: { n: number; re: string; im: string }[];

@@ -10,6 +10,7 @@
 import { bigToNumber, crescale, type CPoint } from './bigfixed';
 import { BAILOUT_LOG2, BAILOUT_SQ, BLA_MAX_LEVEL, BLA_MIN_LEVEL } from './constants';
 import { exponentOf } from './floatexp';
+import { Derivative, Narrow } from './narrow';
 import type { ReferenceOrbit } from './orbit';
 import { slice, type Task } from './task';
 
@@ -58,51 +59,35 @@ export interface ExactResult {
 }
 
 /**
- * Plain arbitrary-precision iteration of one point. The orbit is computed at full
- * precision; the derivative, needed only for the distance estimate, in doubles
- * with a separate exponent.
+ * Plain arbitrary-precision iteration of one point. Only the derivative, needed
+ * for the distance estimate, is carried in floating point.
  */
 export function* escapeExact(c: CPoint, prec: number, maxIter: number): Task<ExactResult> {
   const { re: cr, im: ci } = crescale(c, prec);
   const sh = BigInt(prec);
   const sh1 = BigInt(prec - 1);
-  const drop = BigInt(prec - 60);
+  const z = new Narrow(prec);
+  const D = new Derivative();
   let zr = 0n;
   let zi = 0n;
-  let x = 0;
-  let y = 0;
-  let dx = 0;
-  let dy = 0;
-  let de = 0;
   let n = 0;
-  while (n < maxIter && x * x + y * y <= 4) {
+  while (n < maxIter && z.x * z.x + z.y * z.y <= 4) {
     if ((n & 127) === 127 && slice.expired()) yield;
-    const t = 2 * (x * dx - y * dy) + rel(-de);
-    dy = 2 * (x * dy + y * dx);
-    dx = t;
-    const a = Math.max(Math.abs(dx), Math.abs(dy));
-    if (a > 2 ** 300) {
-      const k = exponentOf(a);
-      dx *= 2 ** -k;
-      dy *= 2 ** -k;
-      de += k;
-    }
+    D.step(z.x, z.y, z.e);
     const r2 = (zr * zr) >> sh;
     const i2 = (zi * zi) >> sh;
     zi = ((zr * zi) >> sh1) + ci;
     zr = r2 - i2 + cr;
-    x = Number(zr >> drop) * 2 ** -60;
-    y = Number(zi >> drop) * 2 ** -60;
+    z.set(zr, zi);
     n++;
   }
+  let { x, y } = z;
   if (x * x + y * y <= 4) return { escaped: false, n, nu: n, logDE: -Infinity };
   // Beyond radius 2 the orbit is monotone and doubles are plenty.
   const cx = bigToNumber(cr, prec);
   const cy = bigToNumber(ci, prec);
   while (x * x + y * y <= BAILOUT_SQ) {
-    const t = 2 * (x * dx - y * dy) + rel(-de);
-    dy = 2 * (x * dy + y * dx);
-    dx = t;
+    D.step(x, y, 0);
     const u = x * x - y * y + cx;
     y = 2 * x * y + cy;
     x = u;
@@ -110,8 +95,7 @@ export function* escapeExact(c: CPoint, prec: number, maxIter: number): Task<Exa
   }
   const r2 = x * x + y * y;
   const logR = 0.5 * Math.log2(r2);
-  const logD = de + 0.5 * Math.log2(dx * dx + dy * dy);
-  return { escaped: true, n, nu: smoothNu(n, r2), logDE: logR + Math.log2(logR * Math.LN2) - logD };
+  return { escaped: true, n, nu: smoothNu(n, r2), logDE: logR + Math.log2(logR * Math.LN2) - D.log2 };
 }
 
 /** 2^k with cheap clamping for relative scales. */

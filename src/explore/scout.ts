@@ -8,16 +8,20 @@
  * to choose a destination, which is then polished at full precision.
  */
 
+import { bigToFloatExp, csub, type CPoint } from '../math/bigfixed';
 import { exponentOf } from '../math/floatexp';
+import { Derivative } from '../math/narrow';
 import type { ReferenceOrbit } from '../math/orbit';
 import { slice, type Task } from '../math/task';
 
-/** (x + iy)·2^e */
+/** (x + iy)·2^e with a whole number e */
 export interface Offset {
   x: number;
   y: number;
   e: number;
 }
+
+export const CENTRE: Offset = { x: 0, y: 0, e: 0 };
 
 export interface Sighting {
   period: number;
@@ -33,11 +37,31 @@ const rel = (k: number): number => (k < -1070 ? 0 : 2 ** k);
 export const offsetLog2 = (o: Offset): number =>
   o.x === 0 && o.y === 0 ? -Infinity : o.e + 0.5 * Math.log2(o.x * o.x + o.y * o.y);
 
+/** (x + iy)·2^unitLog2, where the unit may be any real power of two. */
+export function offset(x: number, y: number, unitLog2: number): Offset {
+  const a = Math.max(Math.abs(x), Math.abs(y));
+  if (a === 0) return CENTRE;
+  const e = Math.floor(unitLog2);
+  const k = exponentOf(a);
+  const f = 2 ** (unitLog2 - e - k);
+  return { x: x * f, y: y * f, e: e + k };
+}
+
+/** Position of a point relative to a reference, to double precision. */
+export function relative(p: CPoint, reference: CPoint): Offset {
+  const d = csub(p, reference);
+  const x = bigToFloatExp(d.re, d.prec);
+  const y = bigToFloatExp(d.im, d.prec);
+  return addOffsets({ x: x.m, y: 0, e: x.e }, { x: 0, y: y.m, e: y.e });
+}
+
 export function addOffsets(a: Offset, b: Offset): Offset {
+  if (a.x === 0 && a.y === 0) return b;
+  if (b.x === 0 && b.y === 0) return a;
   const e = Math.max(a.e, b.e);
   const f = rel(a.e - e);
   const g = rel(b.e - e);
-  return { x: a.x * f + b.x * g, y: a.y * f + b.y * g, e };
+  return offset(a.x * f + b.x * g, a.y * f + b.y * g, e);
 }
 
 /** Walks z_n and dz_n/dc along the orbit of a neighbouring point. */
@@ -46,10 +70,7 @@ class Walker {
   zx = 0;
   zy = 0;
   ze = 0;
-  /** dz/dc = (Dx + i·Dy)·2^De */
-  Dx = 0;
-  Dy = 0;
-  De = 0;
+  readonly D = new Derivative();
   n = 0;
   private m = 0;
   private wx = 0;
@@ -66,21 +87,7 @@ class Walker {
     const last = length - 1;
     let { m, wx, wy, e } = this;
 
-    // D ← 2zD + 1, with the full value z of the current iterate.
-    const zf = rel(this.ze) * 2;
-    const ax = this.zx * zf;
-    const ay = this.zy * zf;
-    let Dx = ax * this.Dx - ay * this.Dy + rel(-this.De);
-    let Dy = ax * this.Dy + ay * this.Dx;
-    const d = Math.max(Math.abs(Dx), Math.abs(Dy));
-    if (d > 2 ** 200 || (d < 2 ** -200 && d > 0)) {
-      const k = exponentOf(d);
-      Dx *= 2 ** -k;
-      Dy *= 2 ** -k;
-      this.De += k;
-    }
-    this.Dx = Dx;
-    this.Dy = Dy;
+    this.D.step(this.zx, this.zy, this.ze);
 
     // δ ← (2Z + δ)·δ + δc
     const oe = E[m]!;
@@ -153,30 +160,28 @@ class Walker {
     return this.ze > -10 && (this.zx * this.zx + this.zy * this.zy) * 4 ** this.ze > 1e6;
   }
 
-  /** z / z′, the Newton correction to c, as an offset. */
+  /** z / z′, the Newton correction to c. */
   get newton(): Offset {
-    const den = this.Dx * this.Dx + this.Dy * this.Dy;
-    return {
-      x: (this.zx * this.Dx + this.zy * this.Dy) / den,
-      y: (this.zy * this.Dx - this.zx * this.Dy) / den,
-      e: this.ze - this.De,
-    };
+    const { D, zx, zy } = this;
+    const den = D.x * D.x + D.y * D.y;
+    return offset((zx * D.x + zy * D.y) / den, (zy * D.x - zx * D.y) / den, this.ze - D.e);
   }
 }
 
 /**
  * Lowest period with a nucleus within 2^radiusLog2 of the point, to first order:
  * the first n whose Newton step stays inside that disc.
+ * @param after consider longer periods than this only
  */
-export function* lowestPeriod(orbit: ReferenceOrbit, c: Offset, radiusLog2: number, maxPeriod: number): Task<number> {
+export function* lowestPeriod(orbit: ReferenceOrbit, c: Offset, radiusLog2: number, maxPeriod: number, after = 0): Task<number> {
   const w = new Walker(orbit, c);
   for (let n = 1; n <= maxPeriod; n++) {
     if ((n & 2047) === 0 && slice.expired()) yield;
     w.step();
     const z2 = w.zx * w.zx + w.zy * w.zy;
-    const k = 2 * (w.De + radiusLog2 - w.ze);
-    const d2 = w.Dx * w.Dx + w.Dy * w.Dy;
-    if (k > 900 || z2 < d2 * rel(k)) return n;
+    const k = 2 * (w.D.e + radiusLog2 - w.ze);
+    const d2 = w.D.x * w.D.x + w.D.y * w.D.y;
+    if (n > after && (k > 900 || z2 < d2 * rel(k))) return n;
     if (z2 > 1e6 && w.escaped) return 0;
   }
   return 0;

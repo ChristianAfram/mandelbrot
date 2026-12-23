@@ -32,6 +32,8 @@ const MIN_LEVEL = 2;
 
 const HALF = 2 ** 25;
 const SPAN = 2 ** 26;
+/** How far from the anchor of a grid its tiles may lie. */
+const EXTENT = 2 ** 24;
 const keyOf = (i: number, j: number): number => (i + HALF) * SPAN + (j + HALF);
 
 export interface Tile {
@@ -60,6 +62,18 @@ export class Grid {
   private cy = 0;
 
   constructor(readonly level: number, readonly ai: bigint, readonly aj: bigint) {}
+
+  static at(level: number, center: CPoint): Grid {
+    const p = center.prec < level ? crescale(center, level) : center;
+    const s = BigInt(p.prec - level);
+    return new Grid(level, (p.re >> s) / BigInt(CORE), (p.im >> s) / BigInt(CORE));
+  }
+
+  /** The point is close enough to the anchor to be addressed. */
+  reaches(p: CPoint): boolean {
+    const [x, y] = this.coords(p);
+    return Math.abs(x) < EXTENT && Math.abs(y) < EXTENT;
+  }
 
   /** Tile coordinates of a plane point relative to the anchor. */
   coords(p: CPoint): [number, number] {
@@ -108,9 +122,12 @@ export interface CellSample {
 
 const FADE = 260;
 const COARSE = 3;
+const CENTRE = { x: 0, y: 0 };
 
 export class Pyramid {
   readonly grids = new Map<number, Grid>();
+  /** Grids of a place the camera is about to jump to, where it is out of reach of the current ones. */
+  private readonly outposts = new Map<number, Grid>();
   readonly paintList: DrawTile[] = [];
   detail: Detail = { floor: 0.71, ceiling: 2.9 };
   /** Mean number of levels by which the view lags behind the target sharpness. */
@@ -167,22 +184,34 @@ export class Pyramid {
   // Geometry
   // -------------------------------------------------------------------------
 
-  private grid(level: number, center: CPoint): Grid {
-    let g = this.grids.get(level);
-    if (g) {
-      const [x, y] = g.coords(center);
-      if (Math.abs(x) < 2 ** 23 && Math.abs(y) < 2 ** 23) return g;
-      for (const t of [...g.tiles.values()]) this.discard(t);
-    }
-    const p = center.prec < level ? crescale(center, level) : center;
-    const s = BigInt(p.prec - level);
-    g = new Grid(level, (p.re >> s) / BigInt(CORE), (p.im >> s) / BigInt(CORE));
-    this.grids.set(level, g);
+  private grid(level: number, center: CPoint, ahead = false): Grid {
+    const here = this.grids.get(level);
+    if (here?.reaches(center)) return here;
+    const there = this.outposts.get(level);
+    if (ahead && there?.reaches(center)) return there;
+    const g = Grid.at(level, center);
+    const old = ahead ? there : here;
+    if (old) this.empty(old);
+    (ahead ? this.outposts : this.grids).set(level, g);
     return g;
   }
 
-  private slice(view: View, level: number): Slice {
-    const grid = this.grid(level, view.center);
+  /** The camera has jumped to the place that was prepared for it. */
+  arrive(): void {
+    for (const [level, g] of this.outposts) {
+      const here = this.grids.get(level);
+      if (here) this.empty(here);
+      this.grids.set(level, g);
+    }
+    this.outposts.clear();
+  }
+
+  private empty(g: Grid): void {
+    for (const t of [...g.tiles.values()]) this.discard(t);
+  }
+
+  private slice(view: View, level: number, ahead = false): Slice {
+    const grid = this.grid(level, view.center, ahead);
     const [cx, cy] = grid.coords(view.center);
     return { grid, cx, cy, size: CORE * 2 ** (view.scale - level) };
   }
@@ -222,8 +251,11 @@ export class Pyramid {
    * @param soon   the view a fraction of a second ahead
    * @param later  the view roughly a second ahead
    * @param focus  point of attention, px from the view centre
+   * @param ahead  views of a place the camera is going to jump to
    */
-  plan(time: number, now: View, soon: View, later: View, moving: boolean, focus: { x: number; y: number }): void {
+  plan(
+    time: number, now: View, soon: View, later: View, moving: boolean, focus: { x: number; y: number }, ahead: readonly View[] = [],
+  ): void {
     this.serial++;
     this.starved = null;
     this.wanted = [];
@@ -237,6 +269,11 @@ export class Pyramid {
     } else {
       const fine = this.finestLevel(now);
       if (fine !== l1) this.want(now, fine, 4, focus);
+    }
+    for (const v of ahead) {
+      const l = this.targetLevel(v);
+      this.want(v, l - COARSE, 1.4, CENTRE, true);
+      this.want(v, l, 1.6, CENTRE, true);
     }
 
     const open = this.wanted.filter((t) => !t.final).sort((a, b) => a.priority - b.priority);
@@ -265,11 +302,28 @@ export class Pyramid {
     // Entries that never got to start hold no resources.
     for (const t of open) if (!t.job && t.born < 0) t.grid.tiles.delete(keyOf(t.i, t.j));
     for (const [level, g] of this.grids) if (g.tiles.size === 0 && Math.abs(level - l1) > 8) this.grids.delete(level);
+    if (ahead.length === 0) {
+      for (const g of this.outposts.values()) this.empty(g);
+      this.outposts.clear();
+    }
   }
 
-  private want(view: View, level: number, group: number, focus: { x: number; y: number }): void {
+  /** Share of a view that could be shown at once, at the given number of levels below full sharpness. */
+  readiness(view: View, coarser = 0): number {
+    const level = Math.max(MIN_LEVEL, this.targetLevel(view) - coarser);
+    const s = this.slice(view, level, true);
+    let ready = 0;
+    let total = 0;
+    this.cover(s, view, (i, j) => {
+      total++;
+      if ((s.grid.tiles.get(keyOf(i, j))?.born ?? -1) >= 0) ready++;
+    });
+    return ready / total;
+  }
+
+  private want(view: View, level: number, group: number, focus: { x: number; y: number }, ahead = false): void {
     if (level < MIN_LEVEL) level = MIN_LEVEL;
-    const s = this.slice(view, level);
+    const s = this.slice(view, level, ahead);
     const c = Math.cos(view.roll);
     const q = Math.sin(view.roll);
     const fx = focus.x * c + focus.y * q;
@@ -578,6 +632,37 @@ export class Pyramid {
   // Queries
   // -------------------------------------------------------------------------
 
+  /** Random texels of the finished picture: exact position in the plane, and place in the atlas. */
+  sample(view: View, count: number): { point: CPoint; level: number; x: number; y: number }[] {
+    const out: { point: CPoint; level: number; x: number; y: number }[] = [];
+    const cos = Math.cos(view.roll);
+    const sin = Math.sin(view.roll);
+    for (const level of new Set([this.finestLevel(view), this.targetLevel(view)])) {
+      const s = this.slice(view, level);
+      const tiles: Tile[] = [];
+      this.cover(s, view, (i, j) => {
+        const t = s.grid.tiles.get(keyOf(i, j));
+        if (t?.final) tiles.push(t);
+      });
+      for (let tries = 0; tiles.length > 0 && tries < count * 20 && out.length < count; tries++) {
+        const t = tiles[Math.floor(Math.random() * tiles.length)]!;
+        const a = Math.floor(Math.random() * CORE) + GUTTER;
+        const b = Math.floor(Math.random() * CORE) + GUTTER;
+        const x = (t.i - s.cx + (a - GUTTER + 0.5) / CORE) * s.size;
+        const y = (t.j - s.cy + (b - GUTTER + 0.5) / CORE) * s.size;
+        if (Math.abs(x * cos - y * sin) > view.w / 2 || Math.abs(x * sin + y * cos) > view.h / 2) continue;
+        const exact = (anchor: bigint, index: number, texel: number): bigint =>
+          (anchor + BigInt(index)) * BigInt(2 * CORE) + BigInt(2 * (texel - GUTTER) + 1);
+        out.push({
+          point: { re: exact(s.grid.ai, t.i, a), im: exact(s.grid.aj, t.j, b), prec: level + 1 }, level,
+          x: (t.slot % this.cols) * TILE + a, y: Math.floor(t.slot / this.cols) * TILE + b,
+        });
+      }
+      if (out.length >= count) break;
+    }
+    return out;
+  }
+
   /** Visit the summary cells that make up the visible picture, once per place. */
   survey(view: View, fn: (c: CellSample) => void): void {
     const target = this.targetLevel(view);
@@ -619,6 +704,7 @@ export class Pyramid {
   clear(): void {
     for (const t of this.owners) if (t) this.discard(t);
     this.grids.clear();
+    this.outposts.clear();
     this.peaks.clear();
     this.dirty = true;
   }

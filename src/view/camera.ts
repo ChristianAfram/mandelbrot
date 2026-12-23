@@ -177,6 +177,13 @@ export class Camera {
     this.shift(x, y, this.scale, -1);
   }
 
+  /** Turn the camera about the given screen position. */
+  turn(angle: number, x: number, y: number): void {
+    this.shift(x, y, this.scale, 1);
+    this.roll += angle;
+    this.shift(x, y, this.scale, -1);
+  }
+
   /** Smooth, additive zoom request (wheel, buttons). */
   nudge(octaves: number, x = 0, y = 0): void {
     this.release();
@@ -231,10 +238,14 @@ export class Camera {
     this.ensurePrecision();
   }
 
-  fly(to: Place): Flight {
+  /** The way to another place. */
+  route(to: Place): Flight {
+    return new Flight(this.place, to, Math.log2(Math.max(this.w, this.h)) - this.homeScale);
+  }
+
+  fly(route: Flight): void {
     this.halt();
-    this.flight = new Flight(this.place, to, Math.log2(Math.max(this.w, this.h)) - this.homeScale);
-    return this.flight;
+    this.flight = route;
   }
 
   /** @param pace 0..1, throttles autonomous motion when rendering cannot keep up. */

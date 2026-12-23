@@ -3,7 +3,7 @@
 import { createTarget, createTexture, deleteTarget, type GL, type Program, type Target } from './gl';
 import { bakeRamp, LUT_SIZE, type Palette } from './palettes';
 import { FULLSCREEN_VERT } from './shaders/common';
-import { COMPOSITE_FRAG, COMPOSITE_VERT, DOWNSAMPLE_FRAG, FINISH_FRAG, UPSAMPLE_FRAG } from './shaders/display';
+import { COMPOSITE_FRAG, COMPOSITE_VERT, DOWNSAMPLE_FRAG, ECHO_FRAG, FINISH_FRAG, UPSAMPLE_FRAG } from './shaders/display';
 
 export interface DrawTile {
   /** Lower-left corner relative to the view centre and edge length, in px. */
@@ -35,6 +35,8 @@ export interface Look {
   vignette: number;
   /** Overall fade, 0 = black. */
   fade: number;
+  /** How much is left of the picture frozen by `hold`, 1..0. */
+  echo: number;
   lightAngle: number;
 }
 
@@ -43,6 +45,8 @@ const BLOOM_LEVELS = 6;
 
 export class Compositor {
   private scene: Target | null = null;
+  /** The last picture before a cut. */
+  private ghost: Target | null = null;
   private bloom: Target[] = [];
   private readonly palette: WebGLTexture;
   private paletteMix = 1;
@@ -55,7 +59,8 @@ export class Compositor {
   private readonly down: Program;
   private readonly up: Program;
   private readonly finish: Program;
-  private readonly hdr: boolean;
+  private readonly echo: Program;
+  private readonly format: number;
 
   constructor(
     private readonly gl: GL,
@@ -63,11 +68,13 @@ export class Compositor {
     private readonly core: number,
     makeProgram: (label: string, vert: string, frag: string) => Program,
   ) {
-    this.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    const hdr = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
+    this.format = hdr ? gl.RGBA16F : gl.RGBA8;
     this.composite = makeProgram('composite', COMPOSITE_VERT, COMPOSITE_FRAG);
     this.down = makeProgram('bloom-down', FULLSCREEN_VERT, DOWNSAMPLE_FRAG);
     this.up = makeProgram('bloom-up', FULLSCREEN_VERT, UPSAMPLE_FRAG);
     this.finish = makeProgram('finish', FULLSCREEN_VERT, FINISH_FRAG);
+    this.echo = makeProgram('echo', FULLSCREEN_VERT, ECHO_FRAG);
 
     this.palette = createTexture(gl, gl.RGBA16F, LUT_SIZE, 4, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -87,7 +94,7 @@ export class Compositor {
   }
 
   get ready(): boolean {
-    return this.composite.ready && this.down.ready && this.up.ready && this.finish.ready;
+    return this.composite.ready && this.down.ready && this.up.ready && this.finish.ready && this.echo.ready;
   }
 
   /** Switch palettes with a cross-fade. */
@@ -116,16 +123,27 @@ export class Compositor {
     const { gl } = this;
     deleteTarget(gl, this.scene);
     this.bloom.forEach((t) => deleteTarget(gl, t));
-    const format = this.hdr ? gl.RGBA16F : gl.RGBA8;
-    this.scene = createTarget(gl, format, w, h, gl.LINEAR);
+    this.scene = createTarget(gl, this.format, w, h, gl.LINEAR);
     this.bloom = [];
     let bw = w;
     let bh = h;
     for (let i = 0; i < BLOOM_LEVELS; i++) {
       bw = Math.max(2, bw >> 1);
       bh = Math.max(2, bh >> 1);
-      this.bloom.push(createTarget(gl, format, bw, bh, gl.LINEAR));
+      this.bloom.push(createTarget(gl, this.format, bw, bh, gl.LINEAR));
     }
+  }
+
+  /** Freeze the current picture, to dissolve it over what comes next. */
+  hold(): void {
+    const { gl, scene } = this;
+    if (!scene) return;
+    deleteTarget(gl, this.ghost);
+    this.ghost = createTarget(gl, this.format, scene.w, scene.h, gl.LINEAR);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scene.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.ghost.fbo);
+    gl.blitFramebuffer(0, 0, scene.w, scene.h, 0, 0, scene.w, scene.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   draw(tiles: DrawTile[], look: Look, roll: number, taps: number, outW: number, outH: number, seed: number): void {
@@ -170,6 +188,17 @@ export class Compositor {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(this.empty);
+    }
+
+    if (this.ghost && look.echo > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      this.echo.use().tex('uTex', 0, this.ghost.tex).f('uTime', 1 - look.echo).f('uAspect', w / h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.BLEND);
+    } else if (this.ghost) {
+      deleteTarget(gl, this.ghost);
+      this.ghost = null;
     }
 
     // --- Bloom -----------------------------------------------------------

@@ -40,8 +40,13 @@ function wholeChunk(id: number, orbit: ReferenceOrbit): OrbitChunk {
 }
 
 function* verify(args: VerifyArgs): Task<VerifyResult[]> {
+  const { points, prec, maxIter, budgetMs } = args;
   const out: VerifyResult[] = [];
-  for (const p of args.points) out.push(yield* escapeExact({ re: p.re, im: p.im, prec: args.prec }, args.prec, args.maxIter));
+  const end = performance.now() + budgetMs;
+  for (const { re, im } of points) {
+    out.push(yield* escapeExact({ re, im, prec }, prec, maxIter));
+    if (performance.now() > end) break;
+  }
   return out;
 }
 

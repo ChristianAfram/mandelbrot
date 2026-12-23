@@ -8,15 +8,16 @@
  */
 
 import type { Engine } from '../engine';
-import { cpoint, precisionFor, type CPoint } from '../math/bigfixed';
+import { cpoint } from '../math/bigfixed';
 import { HOME } from '../view/camera';
 import type { Pending } from '../worker/client';
-import { arrivalLog2, orbitCost, ORIGIN, type Leg, type Nucleus } from './planner';
+import { arrivalLog2, choose, ORIGIN, randomizer, type Leg, type Nucleus, type Station } from './planner';
+import type { Sky } from './service';
 
 export type Phase = 'off' | 'seeking' | 'falling' | 'arriving' | 'rising';
 
 const HOME_POINT = cpoint(HOME.re, HOME.im, 128);
-/** Orbits longer than this take too long to load for a fluid dive, ms of worker time. */
+/** Worker time that a single orbit may take, ms. */
 const DEAR = 5000;
 
 export class Autopilot {
@@ -36,11 +37,10 @@ export class Autopilot {
   private pending: Pending<Leg | null> | null = null;
   private failures = 0;
   private time = 0;
+  /** When the view was last searched for something to head for. */
+  private looked = 0;
   private spin = 1;
   private index = -1;
-  /** Legs since a complete copy of the set was last visited. */
-  private sinceCopy = 0;
-  private readonly arrivals = new WeakSet<Leg>();
 
   constructor(private readonly engine: Engine) {}
 
@@ -78,7 +78,7 @@ export class Autopilot {
   descendTo(nucleus: Nucleus): void {
     this.forget();
     this.engine.camera.release();
-    this.path.push({ nucleus, departLog2: this.engine.camera.radiusLog2 + 1, gateway: null });
+    this.path.push({ nucleus, departLog2: this.engine.camera.radiusLog2 + 1, fromCopy: false, gateway: null });
     this.direction = 1;
     this.finite = true;
     this.phase = 'falling';
@@ -102,16 +102,25 @@ export class Autopilot {
     this.pending = null;
   }
 
+  /** Turn round at once, or climb out if nothing is going on. */
   reverse(): void {
-    this.direction = this.direction > 0 ? -1 : 1;
-    if (this.direction > 0 && this.active) this.phase = 'falling';
+    if (this.active) {
+      this.direction = this.direction > 0 ? -1 : 1;
+      this.phase = this.direction > 0 ? 'falling' : 'rising';
+      return;
+    }
+    if (!this.onPath()) this.forget();
+    this.engine.camera.release();
+    this.direction = -1;
+    this.finite = false;
+    this.phase = 'rising';
+    this.index = -1;
   }
 
   /** Drop the path, e.g. because the user went somewhere else. */
   forget(): void {
     this.path.length = 0;
     this.index = -1;
-    this.sinceCopy = 0;
     this.pending?.cancel();
     this.pending = null;
   }
@@ -128,7 +137,7 @@ export class Autopilot {
   /** Radius at which the camera turns onto a leg. */
   private static turn(leg: Leg): number {
     // Copies of the set are approached ever more slowly; leave just before the end.
-    return leg.departLog2 + (leg.gateway ? 0.35 : 0);
+    return leg.departLog2 + (leg.fromCopy ? 0.35 : 0);
   }
 
   private at(radius: number): number {
@@ -163,19 +172,28 @@ export class Autopilot {
     if (!this.finite && this.path.length - 1 - i < 2) this.plan(i, radius);
     if (!leg) {
       this.phase = 'seeking';
-      // Do something sensible at once: head for the busiest part of the picture.
-      camera.target ??= this.engine.hotspots(1)[0]?.point ?? null;
-      camera.steerRate = 0.6;
       const next = this.path[0];
-      camera.drive = this.speed * (next || camera.zoom > 1 ? 0.7 : 0.35);
       if (next) camera.target = next.nucleus.center;
+      else if (!camera.target || this.time - this.looked > 1.4) {
+        // Do something sensible at once: head for the busiest part of the picture.
+        this.looked = this.time;
+        camera.target = this.engine.hotspots(1)[0]?.point ?? camera.target;
+      }
+      camera.steerRate = 0.6;
+      camera.drive = this.speed * (next ? 0.7 : 0.4);
+      return;
+    }
+    const { x, y } = camera.locate(leg.nucleus.center);
+    if (Math.hypot(x, y) > 5 * (camera.w + camera.h)) {
+      // The camera has been carried away from the course. Set a new one from here.
+      this.forget();
       return;
     }
     if (camera.target !== leg.nucleus.center) camera.target = leg.nucleus.center;
     camera.steerRate = 0.42 + 0.35 * Math.min(1.5, this.speed);
     const next = this.path[i + 1];
     // Slow down in front of a copy of the set, and when the plan is late.
-    const end = next && !next.gateway ? -Infinity : arrivalLog2(leg.nucleus);
+    const end = next && !next.fromCopy ? -Infinity : arrivalLog2(leg.nucleus);
     const gap = radius - end;
     const approach = Math.min(1, Math.max(0, gap) / 2.6) + 0.015;
     const departure = Math.min(1, 0.3 + (Autopilot.turn(leg) - radius) * 0.5);
@@ -211,31 +229,31 @@ export class Autopilot {
 
   /** Have the worker plan the leg after the last one known. */
   private plan(current: number, radius: number): void {
-    if (this.pending || this.failures > 4) return;
+    if (this.pending) return;
+    if (this.failures > 4) {
+      // A dead end, which is rare. Take back the last turn, or look around afresh.
+      this.failures = 1;
+      if (this.path.length - 1 > current) this.path.pop();
+      else this.forget();
+    }
     const { engine } = this;
     const last = this.path[this.path.length - 1];
     const seed = (this.seed + this.path.length * 7919 + this.failures * 104729) >>> 0;
     const budgetMs = Math.min(DEAR, 6000 / Math.max(0.3, this.speed));
     const recent = this.path.flatMap((l) => (l.gateway ? [l.gateway] : [])).slice(-6);
-    let station;
-    let hints;
+    let from: Station | Sky;
     if (last) {
       // If the camera is already on that leg, look further down than it has got.
       const flying = this.path.length - 1 === current;
-      station = {
+      from = {
         nucleus: last.nucleus,
         fromLog2: flying ? Math.min(last.departLog2, radius - 2.5 * Math.max(1, this.speed)) : last.departLog2,
-        arrive: this.failures > 1 || this.wantsCopy(last),
+        onward: this.failures > 1 ? 'visit' : choose(this.path, randomizer(seed)),
       };
-      if (station.arrive) this.arrivals.add(last);
     } else if (radius > -0.6) {
-      station = { nucleus: ORIGIN, fromLog2: arrivalLog2(ORIGIN), arrive: true };
-    } else {
-      const { camera } = engine;
-      station = { nucleus: { center: camera.center, period: 0, sizeLog2: -Infinity, angle: 0 }, fromLog2: radius, arrive: false };
-      hints = engine.hotspots(8).map((s) => s.offset);
-    }
-    const call = engine.compute.call('leg', { station, seed, recent, budgetMs, ...(hints && { hints }) }, 6);
+      from = { nucleus: ORIGIN, fromLog2: arrivalLog2(ORIGIN), onward: 'enter' };
+    } else from = engine.sky();
+    const call = engine.compute.call('leg', { from, seed, recent, budgetMs }, 6);
     this.pending = call;
     call.promise.then((leg) => {
       if (this.pending !== call) return;
@@ -247,25 +265,14 @@ export class Autopilot {
         return;
       }
       this.failures = 0;
-      this.sinceCopy = leg.gateway ? 0 : this.sinceCopy + 1;
       // The sky is the limit for an arbitrary start; begin turning right away.
       this.path.push(last ? leg : { ...leg, departLog2: Math.max(leg.departLog2, engine.camera.radiusLog2) });
       engine.refs.hold(leg.nucleus.center, leg.nucleus.period, performance.now());
     }, () => {
-      if (this.pending === call) this.pending = null;
+      // Either cancelled, then another call is pending or none, or something went wrong.
+      if (this.pending !== call) return;
+      this.pending = null;
+      this.failures++;
     });
   }
-
-  /** Every few legs, fly on to a complete minibrot — if its surroundings are affordable. */
-  private wantsCopy(leg: Leg): boolean {
-    const { period, sizeLog2 } = leg.nucleus;
-    const ms = 3e-3 * period * 25 * orbitCost(precisionFor(-sizeLog2 * 1.3 + 48));
-    return this.sinceCopy >= 3 && ms < DEAR && period < 6000;
-  }
-}
-
-/** Convenience for views that are described by their radius. */
-export interface Spot {
-  point: CPoint;
-  radiusLog2: number;
 }

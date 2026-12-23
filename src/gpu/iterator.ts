@@ -214,8 +214,8 @@ export class TileIterator {
     this.where = createTexture(gl, gl.RGBA8UI, this.atlasW, BLOCK_ROWS * BLOCK, gl.NEAREST);
     this.cells = createTarget(gl, gl.RGBA32UI, this.units.length * CELLS, CELLS, gl.NEAREST);
     this.masks = createTarget(gl, gl.RGBA32UI, MASKS * 16, 32, gl.NEAREST);
-    this.progress = new Readback<Batch>(gl, this.units.length * CELLS * CELLS * 4);
-    this.lists = new Readback<Batch>(gl, MASKS * 16 * 32 * 4);
+    this.progress = new Readback<Batch>(gl);
+    this.lists = new Readback<Batch>(gl);
     this.programs = [
       makeProgram('iterate-direct', ITERATE_VERT, ITERATE_DIRECT),
       makeProgram('iterate-perturbed', ITERATE_VERT, iteratePerturbed(false)),

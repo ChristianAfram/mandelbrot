@@ -3,29 +3,41 @@
  *
  * The camera always heads for the nucleus of a minibrot: everything on the way to
  * one is rich in structure, and its orbit is exactly periodic, so a single
- * reference of that length serves the whole leg. Well before the minibrot is
- * reached, the course changes to another nucleus off to the side, and so on for
- * ever. Turning early lets periods grow by addition instead of multiplication,
- * which keeps even a dive of thousands of orders of magnitude affordable.
+ * reference of that length serves the whole leg. From there the journey goes on in
+ * one of three ways:
  *
- * Now and then a leg runs all the way, and a complete copy of the set fills the
- * screen. The set itself is just the first such copy, of period 1, so the same
- * code plans the departure from home and from any minibrot.
+ *   turn   leave the course early, for another nucleus off to the side
+ *   visit  fly on until the copy of the set fills the screen, then leave through
+ *          the filaments that surround it
+ *   enter  fly on, and into one of the valleys of the copy itself
+ *
+ * What limits an endless dive is the length of the orbits. Everything inside a copy
+ * of period p repeats with multiples of p, so entering one makes the rest of the
+ * journey p times as expensive. Outside, periods only add up: they grow roughly
+ * like depth^1.6, which stays affordable for thousands of orders of magnitude.
+ * A visit is in between: orbits close to a copy circle it several times before they
+ * get away.
+ *
+ * The set itself is just the copy of period 1, so the same code plans the departure
+ * from home and from any minibrot.
  */
 
-import {
-  bigFromFloatExp, bigToFloatExp, cpoint, crescale, csub, precisionFor, type CPoint,
-} from '../math/bigfixed';
+import { bigFromFloatExp, cpoint, crescale, precisionFor, type CPoint } from '../math/bigfixed';
 import { feNormalize } from '../math/floatexp';
 import { solveNucleus } from '../math/nucleus';
 import type { ReferenceOrbit } from '../math/orbit';
 import type { Task } from '../math/task';
 import { judge, renderPreview } from './preview';
-import { addOffsets, lowestPeriod, measure, offsetLog2, polish, type Offset, type Sighting } from './scout';
+import { CENTRE, lowestPeriod, measure, offset, offsetLog2, polish, type Offset, type Sighting } from './scout';
 
-export interface Nucleus {
+/** A point whose orbit is exactly periodic: the ideal reference for everything around it. */
+export interface Guide {
   center: CPoint;
   period: number;
+}
+
+/** The centre of a minibrot. */
+export interface Nucleus extends Guide {
   /** log2 of the size of the minibrot around it, relative to the whole set. */
   sizeLog2: number;
   /** Its orientation, radians. */
@@ -73,31 +85,64 @@ export interface Leg {
   nucleus: Nucleus;
   /** log2 of half the view height at which to turn towards the nucleus. */
   departLog2: number;
-  /** Name of the region this leg leads into, when it starts at a copy of the set. */
+  /** The leg starts where the previous copy of the set fills the screen. */
+  fromCopy: boolean;
+  /** Name of the valley it leads into, when it enters that copy. */
   gateway: string | null;
 }
+
+export type Onward = 'turn' | 'visit' | 'enter';
 
 /** From where a leg is planned. */
 export interface Station {
   nucleus: Nucleus;
   /** log2 of half the view height when the camera set course for this nucleus. */
   fromLog2: number;
-  /** Go all the way to the minibrot before looking for the next destination. */
-  arrive: boolean;
+  onward: Onward;
 }
 
 /** Half the view height at which a minibrot fills the screen comfortably. */
 export const arrivalLog2 = (n: Nucleus): number => n.sizeLog2 + 1.1;
 
+/** Longest flight without a change of course, octaves. */
+const LONG_LEG = 110;
+
+/** Orbit length per octave of depth, the running cost of a journey. */
+const burden = (period: number, sizeLog2: number): number => (period + 10) / (12 - sizeLog2);
+
+/** The burden at which a journey still has hours ahead of it, given its natural growth. */
+const affordable = (sizeLog2: number): number => 7 * (12 - sizeLog2) ** 0.6;
+
+/** How often an orbit from the edge of the view circles a copy before it gets away. */
+const laps = (n: Nucleus): number => 1 + Math.log2(Math.max(4, -n.sizeLog2) / 2);
+
+/** Decide how to go on at the end of a path: see a copy now and then, where it is not too dear. */
+export function choose(path: readonly Leg[], random: () => number): Onward {
+  const last = path[path.length - 1];
+  if (!last) return 'enter';
+  let since = 0;
+  for (const l of path) since = l.fromCopy ? 0 : since + 1;
+  // Deep down the next copy can be hundreds of octaves away.
+  if (since === 0 || last.departLog2 - arrivalLog2(last.nucleus) > LONG_LEG) return 'turn';
+  const { period, sizeLog2 } = last.nucleus;
+  const now = burden(period, sizeLog2);
+  if (period * 3 < affordable(sizeLog2 - 14) && random() < 0.5) return 'enter';
+  return now * laps(last.nucleus) * 0.5 < affordable(2 * sizeLog2) && random() < 0.35 * since ? 'visit' : 'turn';
+}
+
 /** Look for the dominant minibrot in a disc. */
-export function* sight(orbit: ReferenceOrbit, at: Offset, radiusLog2: number, maxPeriod: number): Task<Sighting | null> {
-  const period = yield* lowestPeriod(orbit, at, radiusLog2, maxPeriod);
-  if (period === 0) return null;
-  const c = yield* polish(orbit, at, period, radiusLog2 + 0.6);
-  if (!c) return null;
-  const { sizeLog2, angle } = yield* measure(orbit, c, period);
-  if (!Number.isFinite(sizeLog2)) return null;
-  return { period, at: c, sizeLog2, angle };
+export function* sight(orbit: ReferenceOrbit, at: Offset, radiusLog2: number, maxPeriod: number, tries = 1): Task<Sighting | null> {
+  let period = 0;
+  for (let k = 0; k < tries; k++) {
+    // To first order there can be a nucleus where there is none, above all next to a copy of the set.
+    period = yield* lowestPeriod(orbit, at, radiusLog2, maxPeriod, period);
+    if (period === 0) return null;
+    const c = yield* polish(orbit, at, period, radiusLog2 + 0.6);
+    if (!c) continue;
+    const { sizeLog2, angle } = yield* measure(orbit, c, period);
+    if (Number.isFinite(sizeLog2)) return { period, at: c, sizeLog2, angle };
+  }
+  return null;
 }
 
 /**
@@ -120,6 +165,8 @@ export function* pin(reference: CPoint, s: Sighting, leashLog2: number): Task<Nu
 export const orbitCost = (prec: number): number => 0.35 + 3 * (prec / 2048) ** 1.62;
 
 const PREVIEW = { w: 44, h: 28 };
+/** Size of the picture in which filaments around a copy are looked for. */
+const SURVEY = { w: 80, h: 50 };
 
 /** Preview effort: enough to judge the composition, bounded for awkward places. */
 const effort = (period: number): { w: number; h: number; maxIter: number; maxSteps: number } =>
@@ -134,33 +181,34 @@ export interface LegOptions {
 }
 
 /**
- * Choose where to turn on the way to a nucleus, and what to head for next.
+ * Choose where to leave the course to a nucleus, and what to head for next.
  * `orbit` is the orbit of the station's nucleus.
  */
 export function* planLeg(orbit: ReferenceOrbit, station: Station, o: LegOptions): Task<Leg | null> {
-  const { nucleus, fromLog2, arrive } = station;
-  const room = fromLog2 - nucleus.sizeLog2;
-  if (!arrive && room > 11) {
+  const { nucleus, fromLog2, onward } = station;
+  if (onward === 'enter') return yield* enter(orbit, nucleus, o);
+  const room = fromLog2 - arrivalLog2(nucleus);
+  if (onward === 'turn' && room > 9) {
     // Compare the view at several depths and leave at the most beautiful one.
     const stops: { r: number; score: number }[] = [];
     const n = 5;
     for (let k = 0; k < n; k++) {
-      const f = 0.28 + (0.36 * (k + o.random())) / n;
-      const r = fromLog2 - Math.max(5, room * f);
-      const view = yield* renderPreview(orbit, { x: 0, y: 0, e: 0 }, r, effort(nucleus.period));
+      const u = (k + o.random()) / n;
+      const r = fromLog2 - Math.max(5, Math.min(room * (0.28 + 0.4 * u), LONG_LEG * (0.45 + 0.55 * u)));
+      const view = yield* renderPreview(orbit, CENTRE, r, effort(nucleus.period));
       stops.push({ r, score: judge(view).score + 0.15 * o.random() });
     }
     stops.sort((a, b) => b.score - a.score);
     for (const { r } of stops.slice(0, 3)) {
-      const leg = yield* depart(orbit, nucleus, r, o);
+      const leg = yield* turn(orbit, nucleus, r, o);
       if (leg) return leg;
     }
   }
-  return yield* departFromCopy(orbit, nucleus, o);
+  return yield* visit(orbit, nucleus, o);
 }
 
 /** Candidates for the next destination, with an estimate of what they offer. */
-function* appraise(orbit: ReferenceOrbit, s: Sighting, fromLog2: number, known: number, o: LegOptions): Task<number> {
+function* appraise(orbit: ReferenceOrbit, s: Sighting, from: Nucleus, fromLog2: number, base: number, o: LegOptions): Task<number> {
   const leg = fromLog2 - s.sizeLog2;
   let score = 0;
   for (const down of [3.5, Math.min(9, leg * 0.35)]) {
@@ -168,32 +216,66 @@ function* appraise(orbit: ReferenceOrbit, s: Sighting, fromLog2: number, known: 
     score += judge(view).score;
   }
   // Long orbits cost time here and on the GPU; very short legs feel restless.
+  const growth = Math.log2(burden(s.period, s.sizeLog2) / burden(base, from.sizeLog2));
   const ms = 3e-3 * s.period * orbitCost(precisionFor(-s.sizeLog2 + 48));
-  const dear = Math.max(0, Math.log2(s.period / (known + 300))) * 0.22 + (ms / (o.budgetMs ?? 4000)) * 0.8;
+  const dear = Math.max(0, growth - 0.3) * 0.3 + (ms / (o.budgetMs ?? 4000)) * 0.8;
   const brief = Math.max(0, 14 - leg) * 0.08;
   return score / 2 - dear - brief + 0.18 * o.random();
 }
 
+const known = (list: readonly Sighting[], s: Sighting): boolean =>
+  list.some((f) => f.period === s.period && Math.abs(f.sizeLog2 - s.sizeLog2) < 1e-6);
+
 /** Turn towards a nucleus beside the current course. */
-function* depart(orbit: ReferenceOrbit, from: Nucleus, r: number, o: LegOptions): Task<Leg | null> {
+function* turn(orbit: ReferenceOrbit, from: Nucleus, r: number, o: LegOptions): Task<Leg | null> {
   const found: Sighting[] = [];
-  const maxPeriod = from.period * 12 + 4000;
-  const turn = o.random() * 2 * Math.PI;
+  const start = o.random() * 2 * Math.PI;
   for (let k = 0; k < 16 && found.length < 6; k++) {
     // Golden-angle spiral: well spread over the picture, never the same twice.
-    const a = turn + k * 2.39996;
+    const a = start + k * 2.39996;
     const d = 0.28 + 0.5 * Math.sqrt((k + o.random()) / 16);
-    const s = yield* sight(orbit, { x: d * Math.cos(a), y: d * Math.sin(a), e: r }, r - 3, maxPeriod);
-    if (!s || r - s.sizeLog2 < 9) continue;
+    const s = yield* sight(orbit, offset(d * Math.cos(a), d * Math.sin(a), r), r - 3, from.period * 12 + 4000);
+    if (!s || r - s.sizeLog2 < 9 || known(found, s)) continue;
     if (offsetLog2(s.at) < r - 3 || offsetLog2(s.at) > r + 0.2) continue;
-    if (found.some((f) => f.period === s.period && Math.abs(f.sizeLog2 - s.sizeLog2) < 1e-6)) continue;
     found.push(s);
   }
-  return yield* best(orbit, found, r, from, null, o);
+  return yield* best(orbit, found, r, from, false, null, o);
+}
+
+/** Leave a copy that fills the screen through the filaments around it. */
+function* visit(orbit: ReferenceOrbit, from: Nucleus, o: LegOptions): Task<Leg | null> {
+  const r = arrivalLog2(from);
+  const { w, h } = SURVEY;
+  const view = yield* renderPreview(orbit, CENTRE, r, { ...effort(from.period), w, h });
+  const spots: { x: number; y: number; key: number }[] = [];
+  for (let j = 2; j < h - 2; j++) {
+    for (let i = 2; i < w - 2; i++) {
+      const k = j * w + i;
+      const x = i + 0.5 - w / 2;
+      const y = h / 2 - j - 0.5;
+      if (view.nu[k]! >= 0 && view.de[k]! < 1 && Math.hypot(x, y) > 0.22 * h) spots.push({ x, y, key: o.random() });
+    }
+  }
+  spots.sort((a, b) => a.key - b.key);
+  const found: Sighting[] = [];
+  const tried: { x: number; y: number }[] = [];
+  const reach = 2 + laps(from);
+  const maxPeriod = from.period * (reach + 6) + 4000;
+  for (const { x, y } of spots) {
+    if (found.length >= 5 || tried.length >= 24) break;
+    if (tried.some((t) => Math.hypot(t.x - x, t.y - y) < 0.12 * h)) continue;
+    tried.push({ x, y });
+    // The disc must be small enough for an orbit to get away from the copy.
+    const s = yield* sight(orbit, offset(x, y, r + 1 - Math.log2(h)), r - reach, maxPeriod);
+    // Multiples of the period belong to the copy itself.
+    if (!s || s.period % from.period === 0 || r - s.sizeLog2 < 12 || known(found, s)) continue;
+    found.push(s);
+  }
+  return yield* best(orbit, found, r, from, true, null, o);
 }
 
 /** Enter one of the valleys of a copy of the set that fills the screen. */
-function* departFromCopy(orbit: ReferenceOrbit, from: Nucleus, o: LegOptions): Task<Leg | null> {
+function* enter(orbit: ReferenceOrbit, from: Nucleus, o: LegOptions): Task<Leg | null> {
   const r = arrivalLog2(from);
   const recent = o.recent ?? [];
   const order = [...GATEWAYS]
@@ -208,10 +290,10 @@ function* departFromCopy(orbit: ReferenceOrbit, from: Nucleus, o: LegOptions): T
       const at = place(from, g.x + d * Math.cos(a), mirror * (g.y + d * Math.sin(a)));
       const s = yield* sight(orbit, at, from.sizeLog2 + g.r - 2, from.period * 400 + 2000);
       if (!s || r - s.sizeLog2 < 12) continue;
-      if (found.some((f) => f.period === s.period && Math.abs(f.sizeLog2 - s.sizeLog2) < 1e-6)) continue;
+      if (known(found, s)) continue;
       found.push(s);
     }
-    const leg = yield* best(orbit, found, r, from, g.name, o);
+    const leg = yield* best(orbit, found, r, from, true, g.name, o);
     if (leg) return leg;
   }
   return null;
@@ -227,28 +309,19 @@ export function place(copy: Nucleus, x: number, y: number): Offset {
 }
 
 function* best(
-  orbit: ReferenceOrbit, found: Sighting[], r: number, from: Nucleus, gateway: string | null, o: LegOptions,
+  orbit: ReferenceOrbit, found: Sighting[], r: number, from: Nucleus, fromCopy: boolean, gateway: string | null, o: LegOptions,
 ): Task<Leg | null> {
   const ranked: { s: Sighting; score: number }[] = [];
-  const known = gateway ? from.period * 60 : from.period;
-  for (const s of found) ranked.push({ s, score: yield* appraise(orbit, s, gateway ? s.sizeLog2 + (r - s.sizeLog2) * 0.75 : r, known, o) });
+  const base = gateway ? from.period * 40 : fromCopy ? from.period * laps(from) : from.period;
+  for (const s of found) {
+    // What matters inside a valley is the view further down.
+    const at = gateway ? s.sizeLog2 + (r - s.sizeLog2) * 0.75 : r;
+    ranked.push({ s, score: yield* appraise(orbit, s, from, at, base, o) });
+  }
   ranked.sort((a, b) => b.score - a.score);
   for (const { s } of ranked) {
     const nucleus = yield* pin(orbit.center, s, gateway ? r - 8 : r - 2);
-    if (nucleus) return { nucleus, departLog2: r, gateway };
+    if (nucleus) return { nucleus, departLog2: r, fromCopy, gateway };
   }
   return null;
 }
-
-/** Offset of a point from a reference, with about 50 significant bits. */
-export function relative(p: CPoint, reference: CPoint): Offset {
-  const d = csub(p, reference);
-  const x = bigToFloatExp(d.re, d.prec);
-  const y = bigToFloatExp(d.im, d.prec);
-  const e = Math.max(x.m === 0 ? -(2 ** 40) : x.e, y.m === 0 ? -(2 ** 40) : y.e);
-  if (e === -(2 ** 40)) return { x: 0, y: 0, e: 0 };
-  const f = (v: { m: number; e: number }): number => (v.m === 0 || v.e - e < -1000 ? 0 : v.m * 2 ** (v.e - e));
-  return { x: f(x), y: f(y), e };
-}
-
-export { addOffsets, offsetLog2 };

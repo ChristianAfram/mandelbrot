@@ -42,6 +42,8 @@ export interface VerifyArgs {
   points: VerifyPoint[];
   prec: number;
   maxIter: number;
+  /** Leave the remaining points out once this much time has passed. */
+  budgetMs: number;
 }
 
 export interface VerifyResult {

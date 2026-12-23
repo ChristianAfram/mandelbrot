@@ -144,29 +144,23 @@ export function uploadTexels(gl: GL, tex: WebGLTexture, width: number, start: nu
  * Never stalls the pipeline.
  */
 export class Readback<T> {
-  /** Buffers are reused in rotation, long after their contents were consumed. */
   private readonly free: WebGLBuffer[] = [];
-  private made = 0;
   private readonly pending: { buffer: WebGLBuffer; sync: WebGLSync; words: number; tag: T }[] = [];
 
-  constructor(private readonly gl: GL, private readonly maxWords: number) {}
+  constructor(private readonly gl: GL) {}
 
   /** Read RGBA32UI from the bound framebuffer. */
   request(w: number, h: number, tag: T): void {
     const { gl } = this;
-    let buffer = this.made < 6 ? undefined : this.free.shift();
-    if (!buffer) {
-      buffer = gl.createBuffer()!;
-      this.made++;
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, this.maxWords * 4, gl.STREAM_READ);
-    } else {
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
-    }
+    const words = w * h * 4;
+    const buffer = this.free.pop() ?? gl.createBuffer()!;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    // Fresh storage each time: browsers complain about writing to storage that was read before.
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, words * 4, gl.STREAM_READ);
     gl.readPixels(0, 0, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
-    this.pending.push({ buffer, sync, words: w * h * 4, tag });
+    this.pending.push({ buffer, sync, words, tag });
   }
 
   get inFlight(): number {

@@ -7,13 +7,16 @@
  * fences, and whatever is missing is shown as the best coarser data available.
  */
 
+import type { Guide } from './explore/planner';
+import type { Offset } from './explore/scout';
+import type { Sky } from './explore/service';
 import { Compositor, type Look } from './gpu/compositor';
 import { createTarget, GpuError, Program, type GL } from './gpu/gl';
 import { Governor } from './gpu/governor';
 import { Strategy, TileIterator } from './gpu/iterator';
 import { PALETTES, type Palette } from './gpu/palettes';
 import { coffset, type CPoint } from './math/bigfixed';
-import { Camera, type View } from './view/camera';
+import { Camera, type Place, type View } from './view/camera';
 import { Exposure } from './view/exposure';
 import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
 import { References } from './view/references';
@@ -29,10 +32,20 @@ export const QUALITIES: Record<QualityId, { name: string; note: string; detail: 
 };
 
 export interface Hotspot {
-  /** Relative to the view centre, in plane units. */
-  offset: { x: number; y: number; e: number };
+  /** Relative to the view centre. */
+  offset: Offset;
   point: CPoint;
   hi: number;
+}
+
+/** One computed sample of the picture. */
+export interface Probe {
+  /** Its exact position. */
+  point: CPoint;
+  /** Neighbouring samples lie 2^-level apart. */
+  level: number;
+  verdict: 'escaped' | 'interior' | 'open';
+  nu: number;
 }
 
 export interface EngineEvents {
@@ -42,9 +55,13 @@ export interface EngineEvents {
   failure?: (message: string) => void;
 }
 
+/** Markers in the sample format, see shaders/resolve.ts. */
+const INTERIOR = 0xffffffff;
+const OPEN = 0xfffffffe;
+
 const DEFAULT_LOOK: Look = {
   base: 0, spread: 1, cycles: 0.36, phase: 0.04, glow: 0.5, density: 0, relief: 0.6, haze: 1,
-  bloom: 0.35, exposure: 0.95, vignette: 1, fade: 1, lightAngle: 2.2 + Math.PI,
+  bloom: 0.35, exposure: 0.95, vignette: 1, fade: 1, echo: 0, lightAngle: 2.2 + Math.PI,
 };
 
 export class Engine {
@@ -70,7 +87,8 @@ export class Engine {
   /** Palette cycles per second; 0 keeps still pictures perfectly still. */
   drift = 0;
   fps = 60;
-  /** Largest iteration limit of any tile in the current view. */
+  /** Places to get ready for while the camera is still elsewhere. */
+  private ahead: readonly Place[] = [];
   private restless = true;
   private lost = false;
   private lastFrame = 0;
@@ -117,6 +135,8 @@ export class Engine {
     const rows = Math.min(cols, Math.ceil(need / cols));
     const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
 
+    // After a lost context nothing on the old one is worth keeping.
+    this.refs?.clear();
     this.refs = new References(gl, this.compute, 96 * 2 ** 20);
     this.compositor = new Compositor(gl, samples, TILE - 4, make);
     this.iterator = new TileIterator(gl, TILE, 16, samples, make);
@@ -161,6 +181,34 @@ export class Engine {
   /** Something changed: keep drawing for a moment. */
   touch(): void {
     this.restless = true;
+  }
+
+  /** Compute places in advance, so that the camera can jump there without a gap. */
+  prepare(places: readonly Place[]): void {
+    this.ahead = places;
+    this.restless = true;
+  }
+
+  /** How much of a prepared place could be shown at once, 0..1. */
+  readiness(p: Place, coarser = 0): number {
+    return this.pyramid.readiness(this.viewOf(p), coarser);
+  }
+
+  /** Cut to another place. The old picture stays on as an echo, to be dissolved by the caller. */
+  jump(p: Place): void {
+    this.compositor.hold();
+    this.look.echo = 1;
+    this.lastSurvey = 0;
+    this.camera.jump(p);
+    this.pyramid.arrive();
+    this.ahead = [];
+    this.exposure.reset();
+    this.stir();
+  }
+
+  private viewOf(p: Place): View {
+    const { camera } = this;
+    return this.renderView({ center: p.center, scale: camera.homeScale + p.zoom, roll: p.roll, w: camera.w, h: camera.h });
   }
 
   /** The user or the autopilot is moving the camera. */
@@ -226,8 +274,9 @@ export class Engine {
 
     let work = 0;
     if (moving || !pyramid.settled || iterator.busy || this.restless) {
-      this.provideReferences(now, view, later);
-      pyramid.plan(now, view, soon, later, moving, { x: this.attention.x * k, y: this.attention.y * k });
+      const ahead = this.ahead.map((p) => this.viewOf(p));
+      this.provideReferences(now, view, [...ahead, later]);
+      pyramid.plan(now, view, soon, later, moving, { x: this.attention.x * k, y: this.attention.y * k }, ahead);
       if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
       governor.plan(moving);
       work = governor.iterate(() => iterator.run(governor.budget));
@@ -306,14 +355,15 @@ export class Engine {
 
   private lastRequest = -1e9;
 
-  /** Have an orbit ready before the camera gets to where it is needed. */
-  private provideReferences(now: number, view: View, later: View): void {
+  /** Have an orbit ready before the camera gets to where it is needed. The last view is on the current course. */
+  private provideReferences(now: number, view: View, coming: readonly View[]): void {
     const { pyramid, refs, iterator } = this;
-    const level = Math.max(pyramid.targetLevel(later), pyramid.finestLevel(view)) + 1;
-    if (level > DIRECT_MAX) {
-      const texel = 2 ** (level - later.scale);
-      const radius = (Math.hypot(later.w, later.h) / 2) * texel;
-      if (!refs.pick(later.center, level, Math.min(radius, 7000), true)) this.requestReference(this.camera.focus, level);
+    for (const v of coming) {
+      const course = v === coming[coming.length - 1];
+      const level = (course ? Math.max(pyramid.targetLevel(v), pyramid.finestLevel(view)) : pyramid.targetLevel(v)) + 1;
+      if (level <= DIRECT_MAX) continue;
+      const radius = (Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale);
+      if (!refs.pick(v.center, level, Math.min(radius, 7000), true)) this.requestReference(course ? this.camera.focus : v.center, level);
     }
     let used = false;
     for (const u of iterator.units) {
@@ -357,6 +407,39 @@ export class Engine {
       out.push({ offset: { x: c.x * f, y: c.y * f, e }, point: coffset(view.center, c.x * f, c.y * f, e), hi: c.hi });
     }
     return out;
+  }
+
+  /** The nucleus whose orbit serves the current view, if there is one. */
+  guide(): Guide | null {
+    const { camera, refs, pyramid } = this;
+    const ref = refs.pick(camera.center, pyramid.targetLevel(this.renderView(camera.view)), 0);
+    return ref && ref.period > 0 ? { center: ref.center, period: ref.period } : null;
+  }
+
+  /** The current view, described for the exploration service. */
+  sky(): Sky {
+    const { camera } = this;
+    const spots = this.hotspots(8);
+    return {
+      center: camera.center, radiusLog2: camera.radiusLog2, aspect: camera.w / Math.min(camera.w, camera.h),
+      guide: this.guide(), depth: 1000 + 1.3 * Math.max(0, ...spots.map((s) => s.hi)), hints: spots.map((s) => s.offset),
+    };
+  }
+
+  /** Read random samples of the finished picture back from the GPU. */
+  probe(count: number): Probe[] {
+    const { gl, pyramid, iterator } = this;
+    const spots = pyramid.sample(this.renderView(this.camera.view), count);
+    const texel = new Uint32Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, iterator.samples.fbo);
+    const probes = spots.map(({ point, level, x, y }): Probe => {
+      gl.readPixels(x, y, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texel);
+      const n = texel[0]!;
+      const verdict = n === INTERIOR ? 'interior' : n === OPEN ? 'open' : 'escaped';
+      return { point, level, verdict, nu: n + (texel[1]! >>> 20) / 4096 };
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return probes;
   }
 
   // -------------------------------------------------------------------------

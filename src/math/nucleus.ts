@@ -1,5 +1,5 @@
 /**
- * Locating minibrots exactly.
+ * Pinning down minibrots at full precision.
  *
  * A nucleus of period p is a root of z_p(c) = 0 — the centre of a miniature copy
  * of the whole set. The explorer aims at nuclei because (a) the structure around
@@ -9,213 +9,113 @@
  * descent instead of drifting into empty space.
  */
 
-import { bigFromFloatExp, bigToFloatExp, crescale, type CPoint } from './bigfixed';
-import { exponentOf, feNormalize, type FloatExp } from './floatexp';
+import { bigToFloatExp, crescale, shiftBig, type CPoint } from './bigfixed';
+import { exponentOf, feLog2 } from './floatexp';
+import { Derivative, Narrow } from './narrow';
 import { slice, type Task } from './task';
 
-const TOP = 62;
-const TOP_SCALE = 2 ** -TOP;
+/** Bits a derivative in double precision can be trusted for after a long orbit. */
+const DOUBLE_BITS = 44;
 
-export interface PeriodHit {
-  period: number;
-  /** log2 of the Newton step from the probe point to the nucleus. */
-  stepLog2: number;
+interface Step {
+  /** Newton correction z_p / z_p′ with as many fractional bits as the point. */
+  re: bigint;
+  im: bigint;
+  /** log2 of its size. */
+  log2: number;
 }
 
 /**
- * Lowest period whose nucleus lies (to first order) within 2^radiusLog2 of c:
- * the first n at which one Newton step z_n / z_n' stays inside that disc.
+ * z_p(c) / z_p′(c), working with `prec` fractional bits for z and `bits`
+ * significant bits for z′. The derivative decides how much a Newton step gains,
+ * so a double would limit every step to 50 bits however deep the nucleus lies.
  */
-export function* findPeriod(c: CPoint, prec: number, radiusLog2: number, maxPeriod: number): Task<PeriodHit | null> {
+function* newtonStep(c: CPoint, period: number, prec: number, bits: number): Task<Step | null> {
   const { re: cr, im: ci } = crescale(c, prec);
   const sh = BigInt(prec);
   const sh1 = BigInt(prec - 1);
-  const drop = BigInt(prec - TOP);
+  const z = new Narrow(prec);
+  const D = new Derivative();
+  const long = bits > DOUBLE_BITS;
   let zr = 0n;
   let zi = 0n;
-  let x = 0;
-  let y = 0;
-  let dx = 0;
-  let dy = 0;
-  let de = 0;
-  for (let n = 1; n <= maxPeriod; n++) {
-    if ((n & 127) === 0 && slice.expired()) yield;
-    // D ← 2zD + 1
-    const tx = 2 * (x * dx - y * dy) + (de > 1000 ? 0 : 2 ** -de);
-    dy = 2 * (x * dy + y * dx);
-    dx = tx;
-    const a = Math.max(Math.abs(dx), Math.abs(dy));
-    if (a > 1e100 || (a < 1e-100 && a > 0)) {
-      const k = exponentOf(a);
-      dx *= 2 ** -k;
-      dy *= 2 ** -k;
-      de += k;
-    }
-    const r2 = (zr * zr) >> sh;
-    const i2 = (zi * zi) >> sh;
-    zi = ((zr * zi) >> sh1) + ci;
-    zr = r2 - i2 + cr;
-    x = Number(zr >> drop) * TOP_SCALE;
-    y = Number(zi >> drop) * TOP_SCALE;
-    const mag2 = x * x + y * y;
-    if (mag2 > 1e6) return null;
-    const lz = mag2 > 1e-24 ? 0.5 * Math.log2(mag2) : logAbs(zr, zi, prec);
-    const step = lz - (de + 0.5 * Math.log2(dx * dx + dy * dy));
-    if (step < radiusLog2) return { period: n, stepLog2: step };
-  }
-  return null;
-}
-
-function logAbs(zr: bigint, zi: bigint, prec: number): number {
-  const a = bigToFloatExp(zr, prec);
-  const b = bigToFloatExp(zi, prec);
-  const la = a.m === 0 ? -Infinity : a.e + Math.log2(Math.abs(a.m));
-  const lb = b.m === 0 ? -Infinity : b.e + Math.log2(Math.abs(b.m));
-  return Math.max(la, lb);
-}
-
-/** z_p(c) and its derivative; the derivative needs only double precision. */
-function* evaluate(c: CPoint, period: number): Task<{ zr: bigint; zi: bigint; dx: number; dy: number; de: number }> {
-  const { re: cr, im: ci, prec } = c;
-  const sh = BigInt(prec);
-  const sh1 = BigInt(prec - 1);
-  const drop = BigInt(prec - TOP);
-  let zr = 0n;
-  let zi = 0n;
-  let x = 0;
-  let y = 0;
-  let dx = 0;
-  let dy = 0;
-  let de = 0;
+  // z′ = (Dr + i·Di)·2^(De − bits); the double-precision copy supplies the exponents.
+  let Dr = 0n;
+  let Di = 0n;
+  let De = 0;
   for (let n = 1; n <= period; n++) {
-    if ((n & 127) === 0 && slice.expired()) yield;
-    const tx = 2 * (x * dx - y * dy) + (de > 1000 ? 0 : 2 ** -de);
-    dy = 2 * (x * dy + y * dx);
-    dx = tx;
-    const a = Math.max(Math.abs(dx), Math.abs(dy));
-    if (a > 1e100 || (a < 1e-100 && a > 0)) {
-      const k = exponentOf(a);
-      dx *= 2 ** -k;
-      dy *= 2 ** -k;
-      de += k;
+    if ((n & 63) === 0 && slice.expired()) yield;
+    D.step(z.x, z.y, z.e);
+    if (long) {
+      const after = D.e + exponentOf(Math.max(Math.abs(D.x), Math.abs(D.y)));
+      const tiny = z.x === 0 && z.y === 0 ? 0 : z.e + exponentOf(Math.max(Math.abs(z.x), Math.abs(z.y)));
+      const cut = Math.max(0, prec - bits + tiny);
+      const a = zr >> BigInt(cut);
+      const b = zi >> BigInt(cut);
+      const down = prec - cut - De + after - 1;
+      const k = Dr * (a + b);
+      const re = k - b * (Dr + Di);
+      const im = k + a * (Di - Dr);
+      Dr = down >= 0 ? re >> BigInt(down) : re << BigInt(-down);
+      Di = down >= 0 ? im >> BigInt(down) : im << BigInt(-down);
+      if (after <= bits) Dr += 1n << BigInt(bits - after);
+      De = after;
     }
-    const r2 = (zr * zr) >> sh;
-    const i2 = (zi * zi) >> sh;
+    const t = ((zr + zi) * (zr - zi)) >> sh;
     zi = ((zr * zi) >> sh1) + ci;
-    zr = r2 - i2 + cr;
-    x = Number(zr >> drop) * TOP_SCALE;
-    y = Number(zi >> drop) * TOP_SCALE;
+    zr = t + cr;
+    z.set(zr, zi);
   }
-  return { zr, zi, dx, dy, de };
-}
-
-export interface NewtonState {
-  c: CPoint;
-  /** log2 of the last correction. */
-  stepLog2: number;
-  converged: boolean;
-}
-
-/** One Newton step towards the nucleus of the given period. */
-export function* newtonStep(c: CPoint, period: number): Task<NewtonState> {
-  const { zr, zi, dx, dy, de } = yield* evaluate(c, period);
-  const a = bigToFloatExp(zr, c.prec);
-  const b = bigToFloatExp(zi, c.prec);
-  if (a.m === 0 && b.m === 0) return { c, stepLog2: -Infinity, converged: true };
-  const e = Math.max(a.m === 0 ? -Infinity : a.e, b.m === 0 ? -Infinity : b.e);
-  const x = a.m === 0 || e - a.e > 1000 ? 0 : a.m * 2 ** (a.e - e);
-  const y = b.m === 0 || e - b.e > 1000 ? 0 : b.m * 2 ** (b.e - e);
-  // (x + iy)·2^e / ((dx + i·dy)·2^de)
-  const k = exponentOf(Math.max(Math.abs(dx), Math.abs(dy)));
-  const ux = dx * 2 ** -k;
-  const uy = dy * 2 ** -k;
-  const den = ux * ux + uy * uy;
-  const qx: FloatExp = feNormalize((x * ux + y * uy) / den, e - de - k);
-  const qy: FloatExp = feNormalize((y * ux - x * uy) / den, e - de - k);
-  const next: CPoint = {
-    re: c.re - bigFromFloatExp(qx, c.prec),
-    im: c.im - bigFromFloatExp(qy, c.prec),
-    prec: c.prec,
-  };
-  const step = Math.max(
-    qx.m === 0 ? -Infinity : qx.e + Math.log2(Math.abs(qx.m)),
-    qy.m === 0 ? -Infinity : qy.e + Math.log2(Math.abs(qy.m)),
-  );
-  return { c: next, stepLog2: step, converged: step < -(c.prec - 12) };
+  if (!long) {
+    // The mantissas of the double are as good as any other integers.
+    const k = exponentOf(Math.max(Math.abs(D.x), Math.abs(D.y)));
+    Dr = BigInt(Math.round(D.x * 2 ** (60 - k)));
+    Di = BigInt(Math.round(D.y * 2 ** (60 - k)));
+    De = D.e + k;
+  }
+  const scale = long ? bits : 60;
+  const den = Dr * Dr + Di * Di;
+  if (den === 0n) return null;
+  // z / z′ = (zr + i·zi)(Dr − i·Di) / |D|² · 2^(scale − De − prec), wanted in units of 2^-c.prec.
+  const up = scale - De - prec + c.prec;
+  const extra = Math.max(0, -up);
+  const shift = BigInt(up + extra);
+  const re = shiftBig(((zr * Dr + zi * Di) << shift) / den, -extra);
+  const im = shiftBig(((zi * Dr - zr * Di) << shift) / den, -extra);
+  return { re, im, log2: Math.max(feLog2(bigToFloatExp(re, c.prec)), feLog2(bigToFloatExp(im, c.prec))) };
 }
 
 /**
  * Newton iteration to full precision. Returns null if it wanders or stalls.
- * @param sizeLog2 size of the minibrot, if known. Newton converges quadratically
- *                 from anywhere inside it, which saves the last evaluation.
+ *
+ * Every step doubles the number of correct digits, and works with only as many
+ * as it can make use of, so the whole solution costs little more than the last step.
+ *
+ * @param leashLog2 log2 of how far the nucleus may be away
+ * @param sizeLog2 log2 of the size of the minibrot, if known: from anywhere
+ *                 inside it, Newton's method converges quadratically
  */
 export function* solveNucleus(
-  c: CPoint, period: number, prec: number, maxDriftLog2: number, sizeLog2 = -Infinity, maxSteps = 64,
+  start: CPoint, period: number, prec: number, leashLog2: number, sizeLog2 = -Infinity, maxSteps = 64,
 ): Task<CPoint | null> {
-  let cur = crescale(c, prec);
-  let prev = Infinity;
+  let c = crescale(start, prec);
+  let last = Infinity;
+  // The first step learns how far off the starting point is.
+  let work = prec;
+  let bits = DOUBLE_BITS;
   for (let i = 0; i < maxSteps; i++) {
-    const s = yield* newtonStep(cur, period);
-    if (s.stepLog2 > maxDriftLog2 + 1) return null;
-    cur = s.c;
-    if (s.converged || 2 * s.stepLog2 - sizeLog2 < -(prec - 8)) return cur;
+    const s = yield* newtonStep(c, period, work, bits);
+    if (!s || s.log2 > leashLog2 + 1) return null;
+    c = { re: c.re - s.re, im: c.im - s.im, prec };
+    // What is left: the square of the error, or what the derivative did not resolve.
+    const left = Math.max(2 * s.log2 - sizeLog2, s.log2 - bits + 4);
+    if (s.log2 < -(prec - 12) || left < -(prec - 8)) return c;
     // Rounding floor: corrections have stopped shrinking near full precision.
-    if (s.stepLog2 > prev - 1 && s.stepLog2 < -(prec * 0.8)) return cur;
-    prev = s.stepLog2;
+    if (s.log2 > last - 1 && s.log2 < -(prec * 0.8)) return c;
+    last = s.log2;
+    const expected = Math.max(2 * s.log2 - leashLog2, s.log2 - bits);
+    bits = Math.min(prec, Math.max(DOUBLE_BITS, Math.ceil(leashLog2 - expected) + 24));
+    work = Math.min(prec, Math.ceil(bits - expected) + 96);
   }
   return null;
-}
-
-export interface NucleusShape {
-  /** log2 of the linear size of the minibrot (the whole set has size 1). */
-  sizeLog2: number;
-  /** Orientation of its cusp axis, radians. */
-  angle: number;
-}
-
-/** Size and orientation of the minibrot with nucleus c (Munafo / Heiland-Allen). */
-export function* nucleusShape(c: CPoint, period: number): Task<NucleusShape> {
-  const { re: cr, im: ci, prec } = c;
-  const sh = BigInt(prec);
-  const sh1 = BigInt(prec - 1);
-  const drop = BigInt(prec - TOP);
-  let zr = 0n;
-  let zi = 0n;
-  // l = ∏ 2z_k, b = Σ 1/l
-  let lx = 1;
-  let ly = 0;
-  let le = 0;
-  let bx = 1;
-  let by = 0;
-  for (let n = 1; n < period; n++) {
-    if ((n & 127) === 0 && slice.expired()) yield;
-    const r2 = (zr * zr) >> sh;
-    const i2 = (zi * zi) >> sh;
-    zi = ((zr * zi) >> sh1) + ci;
-    zr = r2 - i2 + cr;
-    const x = 2 * Number(zr >> drop) * TOP_SCALE;
-    const y = 2 * Number(zi >> drop) * TOP_SCALE;
-    const tx = x * lx - y * ly;
-    ly = x * ly + y * lx;
-    lx = tx;
-    const a = Math.max(Math.abs(lx), Math.abs(ly));
-    if (a > 1e100 || (a < 1e-100 && a > 0)) {
-      const k = exponentOf(a);
-      lx *= 2 ** -k;
-      ly *= 2 ** -k;
-      le += k;
-    }
-    if (le < 1000) {
-      const den = lx * lx + ly * ly;
-      const f = 2 ** -le / den;
-      bx += lx * f;
-      by -= ly * f;
-    }
-  }
-  // size = 1 / (b · l²)
-  const l2x = lx * lx - ly * ly;
-  const l2y = 2 * lx * ly;
-  const vx = bx * l2x - by * l2y;
-  const vy = bx * l2y + by * l2x;
-  return { sizeLog2: -(0.5 * Math.log2(vx * vx + vy * vy) + 2 * le), angle: -Math.atan2(vy, vx) };
 }

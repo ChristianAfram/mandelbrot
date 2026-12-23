@@ -6,9 +6,10 @@
  * can stream it to the GPU in chunks and extend it on demand.
  */
 
-import { bigToFloatExp, crescale, type CPoint } from './bigfixed';
+import { crescale, type CPoint } from './bigfixed';
 import { BlaBuilder } from './bla';
-import { BAILOUT_SQ, TINY, ZERO_EXP } from './constants';
+import { BAILOUT_SQ, ZERO_EXP } from './constants';
+import { Narrow } from './narrow';
 
 export type OrbitEnd = 'open' | 'escaped' | 'periodic' | 'limit';
 
@@ -48,8 +49,7 @@ export class ReferenceOrbit {
     const { re: cr, im: ci, prec } = this.center;
     const sh = BigInt(prec);
     const sh1 = BigInt(prec - 1);
-    const drop = BigInt(prec - 62);
-    const scale = 2 ** -62;
+    const z = new Narrow(prec);
     const goal = Math.min(target, this.maxLength);
     let zr = this.zr;
     let zi = this.zi;
@@ -60,10 +60,9 @@ export class ReferenceOrbit {
         break;
       }
       if ((this.length & 63) === 0 && performance.now() > deadline) break;
-      const r2 = (zr * zr) >> sh;
-      const i2 = (zi * zi) >> sh;
+      const t = ((zr + zi) * (zr - zi)) >> sh;
       zi = ((zr * zi) >> sh1) + ci;
-      zr = r2 - i2 + cr;
+      zr = t + cr;
 
       if (this.period > 0 && this.length === this.period) {
         // C is a nucleus: Z_p = 0 up to rounding of C itself.
@@ -71,25 +70,9 @@ export class ReferenceOrbit {
         this.end = 'periodic';
         break;
       }
-      const fx = Number(zr >> drop) * scale;
-      const fy = Number(zi >> drop) * scale;
-      if (Math.abs(fx) >= TINY || Math.abs(fy) >= TINY) {
-        this.append(fx, fy, 0);
-        if (fx * fx + fy * fy > 16) this.loose = true;
-      } else {
-        const a = bigToFloatExp(zr, prec);
-        const b = bigToFloatExp(zi, prec);
-        if (a.m === 0 && b.m === 0) {
-          this.append(0, 0, ZERO_EXP);
-        } else {
-          const e = Math.max(a.m === 0 ? -Infinity : a.e, b.m === 0 ? -Infinity : b.e);
-          this.append(
-            a.m === 0 || e - a.e > 1000 ? 0 : a.m * 2 ** (a.e - e),
-            b.m === 0 || e - b.e > 1000 ? 0 : b.m * 2 ** (b.e - e),
-            e,
-          );
-        }
-      }
+      z.set(zr, zi);
+      this.append(z.x, z.y, z.e);
+      if (z.e === 0 && z.x * z.x + z.y * z.y > 16) this.loose = true;
     }
     this.zr = zr;
     this.zi = zi;

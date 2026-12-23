@@ -8,10 +8,10 @@ import { crescale, precisionFor, type CPoint } from '../math/bigfixed';
 import { ReferenceOrbit } from '../math/orbit';
 import { slice, type Task } from '../math/task';
 import {
-  arrivalLog2, ORIGIN, pin, planLeg, randomizer, relative, sight, type Leg, type Nucleus, type Station,
+  arrivalLog2, ORIGIN, pin, planLeg, randomizer, sight, type Guide, type Leg, type Nucleus, type Station,
 } from './planner';
 import { judge, renderPreview, type Preview } from './preview';
-import { offsetLog2, type Offset, type Sighting } from './scout';
+import { addOffsets, CENTRE, offset, relative, type Offset, type Sighting } from './scout';
 
 /** Orbits of nuclei and of recently visited places. */
 export class OrbitCache {
@@ -53,21 +53,29 @@ export class OrbitCache {
   }
 }
 
-export interface LegArgs {
-  station: Station;
-  seed: number;
-  recent: string[];
-  budgetMs: number;
-  /** Promising points in the current view, for a start from an arbitrary place. */
-  hints?: Offset[];
-}
-
-export interface ScanArgs {
+/** A view to look around in. */
+export interface Sky {
   center: CPoint;
   radiusLog2: number;
   /** Width over height of the view. */
   aspect: number;
+  /** A nucleus in or near the view, if one is known. */
+  guide: Guide | null;
+  /** Without a guide: how many iterations the view takes. Orbits must be at least that long. */
+  depth: number;
+  /** Promising points, relative to the centre. */
   hints: Offset[];
+}
+
+export interface LegArgs {
+  /** Where the journey stands, or the view from which to start one. */
+  from: Station | Sky;
+  seed: number;
+  recent: string[];
+  budgetMs: number;
+}
+
+export interface ScanArgs extends Sky {
   /** Most finds to return. */
   limit: number;
 }
@@ -75,6 +83,8 @@ export interface ScanArgs {
 export interface Find extends Sighting {
   /** Reference point that `at` refers to. */
   center: CPoint;
+  /** log2 of how far the exact nucleus may lie from `at`. */
+  leashLog2: number;
 }
 
 export interface DiscoverArgs {
@@ -98,8 +108,8 @@ export interface Destination {
 
 export interface PreviewArgs {
   center: CPoint;
-  /** Period when the centre is a nucleus, else 0. */
-  period: number;
+  /** A nucleus in or near the view, if one is known. */
+  guide: Guide | null;
   radiusLog2: number;
   roll: number;
   w: number;
@@ -115,77 +125,80 @@ export function explorer(cache: OrbitCache): {
 } {
   const nucleusOrbit = (n: Nucleus): Task<ReferenceOrbit> => cache.get(n.center, n.period);
 
+  /** An orbit that serves a view, and where the view lies relative to it. */
+  function* survey(s: Pick<Sky, 'center' | 'radiusLog2' | 'guide' | 'depth'>): Task<{ orbit: ReferenceOrbit; at: Offset }> {
+    const { center, guide } = s;
+    if (guide) return { orbit: yield* cache.get(guide.center, guide.period), at: relative(center, guide.center) };
+    const point = crescale(center, precisionFor(64 - s.radiusLog2));
+    return { orbit: yield* cache.get(point, 0, Math.max(4096, Math.ceil(s.depth))), at: CENTRE };
+  }
+
   function* leg(a: LegArgs): Task<Leg | null> {
     const random = randomizer(a.seed);
-    const { station } = a;
-    if (station.nucleus.period > 0) {
-      const orbit = yield* nucleusOrbit(station.nucleus);
-      return yield* planLeg(orbit, station, { random, recent: a.recent, budgetMs: a.budgetMs });
+    const { from } = a;
+    if ('nucleus' in from) {
+      const orbit = yield* nucleusOrbit(from.nucleus);
+      return yield* planLeg(orbit, from, { random, recent: a.recent, budgetMs: a.budgetMs });
     }
-    // An ordinary point: look around in the view itself.
-    const { center } = station.nucleus;
-    const r = station.fromLog2;
-    const finds = yield* scan({ center, radiusLog2: r, aspect: 1.4, hints: a.hints ?? [], limit: 6 });
-    const deep = finds.filter((f) => r - f.sizeLog2 > 8);
-    const orbit = yield* cache.get(crescale(center, precisionFor(64 - r)), 0, 4096);
+    // An ordinary view: head for the most promising minibrot in it.
+    const r = from.radiusLog2;
+    const finds = (yield* scan({ ...from, limit: 6 })).filter((f) => r - f.sizeLog2 > 8);
+    const { orbit } = yield* survey(from);
     let best: { f: Find; score: number } | null = null;
-    for (const f of deep.slice(0, 5)) {
+    for (const f of finds.slice(0, 5)) {
       const view = yield* renderPreview(orbit, f.at, r - 4, { w: 44, h: 28, maxIter: f.period * 40 + 4000, maxSteps: 2500 });
-      const score = judge(view).score - 0.1 * Math.log2(f.period / deep[0]!.period) + 0.1 * random();
+      const score = judge(view).score - 0.1 * Math.log2(f.period / finds[0]!.period) + 0.1 * random();
       if (!best || score > best.score) best = { f, score };
     }
-    if (!best) return null;
-    const nucleus = yield* pin(best.f.center, best.f, r - 2);
-    return nucleus && { nucleus, departLog2: r, gateway: null };
+    const nucleus = best && (yield* resolve(best.f));
+    return nucleus && { nucleus, departLog2: r, fromCopy: false, gateway: null };
   }
 
   /** The most prominent minibrots in a view. */
   function* scan(a: ScanArgs): Task<Find[]> {
     const { radiusLog2: r, aspect } = a;
-    const center = crescale(a.center, precisionFor(64 - r));
-    const orbit = yield* cache.get(center, 0, 4096);
-    const finds: Find[] = [];
+    const { orbit, at } = yield* survey(a);
+    const finds: (Find & { x: number; y: number })[] = [];
     const probes: Offset[] = [...a.hints];
     for (let k = 0; k < 14; k++) {
       const t = k * 2.39996 + 0.7;
       const d = 0.85 * Math.sqrt((k + 0.5) / 14);
-      probes.push({ x: d * Math.cos(t) * Math.max(1, aspect), y: d * Math.sin(t) * Math.max(1, 1 / aspect), e: r });
+      probes.push(offset(d * Math.cos(t) * Math.max(1, aspect), d * Math.sin(t) * Math.max(1, 1 / aspect), r));
     }
-    let limit = 200000;
-    for (const at of probes) {
-      const s = yield* sight(orbit, at, r - 3.2, limit);
+    const leashLog2 = r - 3.2;
+    let limit = 400000;
+    for (const probe of probes) {
+      const s = yield* sight(orbit, addOffsets(at, probe), leashLog2, limit, 3);
       if (!s || s.sizeLog2 > r - 1.5) continue;
-      const f = 2 ** (s.at.e - r);
-      if (Math.abs(s.at.x * f) > aspect * 0.94 || Math.abs(s.at.y * f) > 0.9) continue;
-      const near = finds.findIndex((q) => {
-        const g = 2 ** (q.at.e - r);
-        return Math.hypot(q.at.x * g - s.at.x * f, q.at.y * g - s.at.y * f) < 0.24;
-      });
+      // Position in the view, in units of half its height.
+      const seen = addOffsets(s.at, { x: -at.x, y: -at.y, e: at.e });
+      const f = 2 ** (seen.e - r);
+      const x = seen.x * f;
+      const y = seen.y * f;
+      if (Math.abs(x) > aspect * 0.94 || Math.abs(y) > 0.9) continue;
+      const near = finds.findIndex((q) => Math.hypot(q.x - x, q.y - y) < 0.24);
       if (near >= 0) {
         if (finds[near]!.period <= s.period) continue;
         finds.splice(near, 1);
       }
-      finds.push({ ...s, center });
+      finds.push({ ...s, center: orbit.center, leashLog2, x, y });
       if (finds.length >= a.limit) limit = Math.min(limit, Math.max(...finds.map((q) => q.period)) * 4);
     }
     return finds.sort((p, q) => p.period - q.period).slice(0, a.limit);
   }
 
-  function* resolve(f: Find): Task<Nucleus | null> {
-    // The scan searched discs of an eighth of the view; stay well inside one.
-    return yield* pin(f.center, f, Math.min(offsetLog2(f.at), 0) - 1);
-  }
+  const resolve = (f: Find): Task<Nucleus | null> => pin(f.center, f, f.leashLog2);
 
   function* discover(a: DiscoverArgs): Task<Destination | null> {
     const random = randomizer(a.seed);
     const path: Leg[] = [];
-    let station: Station = { nucleus: ORIGIN, fromLog2: arrivalLog2(ORIGIN), arrive: true };
+    let station: Station = { nucleus: ORIGIN, fromLog2: arrivalLog2(ORIGIN), onward: 'enter' };
     for (let k = 0; k <= a.legs; k++) {
       const orbit = yield* nucleusOrbit(station.nucleus);
       const next = yield* planLeg(orbit, station, { random, budgetMs: 1500 });
       if (!next) break;
       path.push(next);
-      station = { nucleus: next.nucleus, fromLog2: next.departLog2, arrive: false };
+      station = { nucleus: next.nucleus, fromLog2: next.departLog2, onward: 'turn' };
     }
     if (path.length === 0) return null;
     const { nucleus } = station;
@@ -194,25 +207,23 @@ export function explorer(cache: OrbitCache): {
     let best = { r: station.fromLog2 - room * 0.5, score: -1 };
     for (let k = 0; k < 7; k++) {
       const r = station.fromLog2 - room * (0.22 + (0.72 * (k + random())) / 7);
-      const view = yield* renderPreview(orbit, { x: 0, y: 0, e: 0 }, r, { w: 44, h: 28, maxIter: nucleus.period * 40 + 4000, maxSteps: 2500 });
+      const view = yield* renderPreview(orbit, CENTRE, r, { w: 44, h: 28, maxIter: nucleus.period * 40 + 4000, maxSteps: 2500 });
       const { score } = judge(view);
       if (score > best.score) best = { r, score };
     }
     const roll = (random() - 0.5) * 1.2;
-    const preview = yield* picture(orbit, nucleus.period, best.r, roll, a.w, a.h);
+    const preview = yield* picture(orbit, CENTRE, nucleus.period, best.r, roll, a.w, a.h);
     return { center: nucleus.center, radiusLog2: best.r, roll, nucleus, path, gateway: path[0]!.gateway ?? '', preview };
   }
 
-  const picture = (orbit: ReferenceOrbit, period: number, r: number, roll: number, w: number, h: number): Task<Preview> =>
-    renderPreview(orbit, { x: 0, y: 0, e: 0 }, r, { w, h, roll, maxIter: period > 0 ? period * 60 + 8000 : 60000, maxSteps: 6000 });
+  const picture = (
+    orbit: ReferenceOrbit, at: Offset, period: number, r: number, roll: number, w: number, h: number,
+  ): Task<Preview> => renderPreview(orbit, at, r, { w, h, roll, maxIter: period > 0 ? period * 60 + 8000 : 60000, maxSteps: 6000 });
 
   function* preview(a: PreviewArgs): Task<Preview> {
-    const center = a.period > 0 ? a.center : crescale(a.center, precisionFor(64 - a.radiusLog2));
-    const orbit = yield* cache.get(center, a.period, 60000);
-    return yield* picture(orbit, a.period, a.radiusLog2, a.roll, a.w, a.h);
+    const { orbit, at } = yield* survey({ ...a, depth: 60000 });
+    return yield* picture(orbit, at, a.guide?.period ?? 0, a.radiusLog2, a.roll, a.w, a.h);
   }
 
   return { leg, scan, resolve, discover, preview };
 }
-
-export { relative };

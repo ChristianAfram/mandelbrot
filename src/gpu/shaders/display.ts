@@ -147,6 +147,23 @@ void main() {
   o = vec4(s / 16.0 * uGain, 1.0);
 }`;
 
+/* The picture left behind: it rushes past the viewer while the new one opens up
+   from the centre, through the dark parts first. */
+export const ECHO_FRAG = HEADER + /* glsl */ `
+uniform sampler2D uTex;
+uniform float uTime;      /* 0 = old picture, 1 = gone */
+uniform float uAspect;
+in vec2 vUv;
+layout(location = 0) out vec4 o;
+void main() {
+  vec3 c = textureLod(uTex, 0.5 + (vUv - 0.5) * exp2(-2.4 * uTime * uTime), 0.0).rgb;
+  float light = dot(c, vec3(0.3, 0.6, 0.1));
+  vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
+  float edge = 1.5 * length(q) / length(vec2(uAspect, 1.0)) + 0.4 * light / (1.0 + light);
+  float t = uTime * 1.75 - 0.55;
+  o = vec4(c, smoothstep(t, t + 0.55, edge));
+}`;
+
 export const FINISH_FRAG = HEADER + /* glsl */ `
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
