@@ -3,8 +3,11 @@ name: build
 on:
   pull_request:
     paths-ignore: ['**.md', 'docs/**']
+  # Also on the working branches, which may have no open pull request.
   push:
+    branches: ['claude/**']
     tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
