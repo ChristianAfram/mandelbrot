@@ -168,7 +168,7 @@ export function explorer(cache: OrbitCache): {
     const leashLog2 = r - 3.2;
     let limit = 400000;
     for (const probe of probes) {
-      const s = yield* sight(orbit, addOffsets(at, probe), leashLog2, limit, 3);
+      const s = yield* sight(orbit, addOffsets(at, probe), leashLog2, limit, 5);
       if (!s || s.sizeLog2 > r - 1.5) continue;
       // Position in the view, in units of half its height.
       const seen = addOffsets(s.at, { x: -at.x, y: -at.y, e: at.e });

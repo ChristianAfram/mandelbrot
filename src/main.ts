@@ -1,11 +1,27 @@
-import { Engine } from './engine';
-import { Autopilot } from './explore/autopilot';
+import { App } from './app/app';
+import { h } from './ui/dom';
+import { Interface } from './ui/interface';
+import './ui/style.css';
 
-const canvas = document.getElementById('view') as HTMLCanvasElement;
-const engine = new Engine(canvas);
-const autopilot = new Autopilot(engine);
-engine.events.failure = (m) => console.error('ENGINE FAILURE', m);
-engine.events.frame = (dt, now) => autopilot.update(dt, now);
-window.addEventListener('resize', () => engine.resize());
-engine.start();
-Object.assign(window, { __engine: engine, __autopilot: autopilot });
+const root = document.getElementById('app')!;
+const surface = document.getElementById('view') as HTMLCanvasElement;
+
+function fail(reason: string): void {
+  root.querySelector('.failure')?.remove();
+  root.append(h('div', { class: 'failure', role: 'alert' },
+    h('h1', {}, 'The graphics engine has stopped'),
+    h('p', {}, reason),
+    h('p', {}, 'This page needs WebGL2. Check that hardware acceleration is switched on in the browser settings, then load the page again.')));
+}
+
+try {
+  const app = new App(surface);
+  app.onFailure = fail;
+  const ui = new Interface(app, root, surface);
+  window.addEventListener('resize', () => app.engine.resize());
+  app.engine.start();
+  // For tests, and for the curious.
+  Object.assign(window, { __app: app, __engine: app.engine, __autopilot: app.autopilot, __ui: ui });
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}

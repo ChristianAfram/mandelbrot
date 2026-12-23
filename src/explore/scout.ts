@@ -23,11 +23,19 @@ export interface Offset {
 
 export const CENTRE: Offset = { x: 0, y: 0, e: 0 };
 
+/** A hyperbolic component. */
+export interface Component {
+  /** log2 of its size, relative to the whole set. */
+  sizeLog2: number;
+  angle: number;
+  /** It is the body of a copy of the whole set, not a disc attached to one. */
+  copy: boolean;
+}
+
 export interface Sighting {
   period: number;
   /** Nucleus relative to the reference centre. */
   at: Offset;
-  /** log2 of the size of the minibrot. */
   sizeLog2: number;
   angle: number;
 }
@@ -212,23 +220,59 @@ export function* polish(orbit: ReferenceOrbit, start: Offset, period: number, dr
   return null;
 }
 
-/** Size and orientation of the minibrot whose nucleus is c. */
-export function* measure(orbit: ReferenceOrbit, c: Offset, period: number): Task<{ sizeLog2: number; angle: number }> {
+/**
+ * Size, orientation and kind of the component around a nucleus.
+ *
+ * With l = ∏ 2z_k and b = Σ 1/l the component has the size 1/(b·l²). Whether it is a
+ * cardioid, and with it a copy of the whole set, or merely a disc attached to a
+ * larger component follows from the second derivatives (Dolotin and Morozov, "On the
+ * shapes of elementary domains"): the quantity ε computed here is close to 0 for the
+ * one and close to 1 for the other.
+ */
+export function* measure(orbit: ReferenceOrbit, c: Offset, period: number): Task<Component> {
   const w = new Walker(orbit, c);
   let lx = 1;
   let ly = 0;
   let le = 0;
   let bx = 1;
   let by = 0;
+  // Σ l·b/z and Σ l·b²/z, both times 2^-se
+  let ex = 0;
+  let ey = 0;
+  let gx = 0;
+  let gy = 0;
+  let se = -Infinity;
   for (let n = 1; n < period; n++) {
     if ((n & 2047) === 0 && slice.expired()) yield;
     w.step();
-    const x = 2 * w.zx;
-    const y = 2 * w.zy;
+    const { zx, zy, ze } = w;
+    const z2 = zx * zx + zy * zy;
+    if (z2 > 0) {
+      const tx = lx * bx - ly * by;
+      const ty = lx * by + ly * bx;
+      const ux = (tx * zx + ty * zy) / z2;
+      const uy = (ty * zx - tx * zy) / z2;
+      const k = le - ze;
+      let f = 1;
+      if (k > se) {
+        const q = rel(se - k);
+        ex *= q;
+        ey *= q;
+        gx *= q;
+        gy *= q;
+        se = k;
+      } else f = rel(k - se);
+      ex += ux * f;
+      ey += uy * f;
+      gx += (ux * bx - uy * by) * f;
+      gy += (ux * by + uy * bx) * f;
+    }
+    const x = 2 * zx;
+    const y = 2 * zy;
     const t = x * lx - y * ly;
     ly = x * ly + y * lx;
     lx = t;
-    le += w.ze;
+    le += ze;
     const a = Math.max(Math.abs(lx), Math.abs(ly));
     if (a > 1e60 || (a < 1e-60 && a > 0)) {
       const k = exponentOf(a);
@@ -247,5 +291,13 @@ export function* measure(orbit: ReferenceOrbit, c: Offset, period: number): Task
   const l2y = 2 * lx * ly;
   const vx = bx * l2x - by * l2y;
   const vy = bx * l2y + by * l2x;
-  return { sizeLog2: -(0.5 * Math.log2(vx * vx + vy * vy) + 2 * le), angle: -Math.atan2(vy, vx) };
+  const sizeLog2 = -(0.5 * Math.log2(vx * vx + vy * vy) + 2 * le);
+  // ε = −(g/2b + e)/(b·l²)
+  const b2 = bx * bx + by * by;
+  const hx = (gx * bx + gy * by) / (2 * b2) + ex;
+  const hy = (gy * bx - gx * by) / (2 * b2) + ey;
+  const v2 = vx * vx + vy * vy;
+  const scale = -rel(se - 2 * le);
+  const real = period > 1 ? ((hx * vx + hy * vy) / v2) * scale : 0;
+  return { sizeLog2, angle: -Math.atan2(vy, vx), copy: real < 0.5 };
 }

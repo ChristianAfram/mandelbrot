@@ -85,7 +85,10 @@ export class App {
       this.voyage.note('A copy of the set');
       this.onChange?.();
     };
-    this.voyage.onChange = () => this.onChange?.();
+    this.voyage.onChange = () => {
+      this.portray();
+      this.onChange?.();
+    };
     this.voyage.onArrival = () => this.onChange?.();
     this.apply();
     this.voyage.note();
@@ -112,16 +115,33 @@ export class App {
     return PALETTES.find((p) => p.id === this.settings.palette) ?? PALETTES[0]!;
   }
 
+  /** Attach a picture to the latest entry of the log, provided the camera is there. */
+  private portray(): void {
+    const entry = this.voyage.log[this.voyage.cursor];
+    if (!entry || entry.picture || !this.voyage.attends(entry) || this.engine.pyramid.lag > 1.5) return;
+    entry.picture = this.engine.snapshot(THUMB.w, THUMB.h);
+  }
+
   private lastPhase = '';
+  private restedSince = 0;
+  private logged = 0;
   private lastCopy: Nucleus | null = null;
 
   private frame(dt: number, now: number): void {
     const { engine, autopilot, voyage, discovery } = this;
+    const { camera } = engine;
     voyage.update(dt, now);
     autopilot.update(dt, now);
-    const resting = this.settings.sights && !this.cinema && !autopilot.active && voyage.stage === 'idle' && !engine.moving && !engine.camera.moving;
+    const resting = this.settings.sights && !this.cinema && !autopilot.active && voyage.stage === 'idle' && !engine.moving && !camera.moving;
     discovery.watch(now, resting);
     if (engine.pyramid.settled || autopilot.active) discovery.replenish();
+    // A view that someone stops to look at belongs in the log, with its picture.
+    if (engine.moving || camera.moving || autopilot.active || voyage.stage !== 'idle') this.restedSince = now;
+    else if (engine.pyramid.settled && now - this.restedSince > 2500 && now - this.logged > 1000) {
+      this.logged = now;
+      voyage.note();
+      this.portray();
+    }
     // Copies of the set that a dive passes are worth an entry in the log.
     const leg = autopilot.leg;
     if (autopilot.phase === 'arriving' && leg && leg.nucleus !== this.lastCopy && autopilot.remaining < 0.8) {
@@ -257,9 +277,12 @@ export class App {
     return this.engine.compute.call('preview', { center, guide, radiusLog2, roll, ...THUMB }, 4).promise;
   }
 
-  addBookmark(name: string | undefined, picture: string): void {
-    this.bookmarks.unshift({ spot: store(this.voyage.here(name)), picture });
+  /** Keep the current view. Returns the new bookmark. */
+  addBookmark(name?: string): Bookmark {
+    const b = { spot: store(this.voyage.here(name)), picture: this.engine.snapshot(THUMB.w, THUMB.h) };
+    this.bookmarks.unshift(b);
     this.saveBookmarks();
+    return b;
   }
 
   renameBookmark(b: Bookmark, name: string): void {

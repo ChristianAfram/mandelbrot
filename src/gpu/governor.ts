@@ -59,6 +59,11 @@ export class Governor {
     this.ext = useTimers ? (gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null) : null;
   }
 
+  /** GPU times are measured, not inferred. */
+  get timed(): boolean {
+    return this.ext !== null;
+  }
+
   /** Frames submitted to the GPU that it has not finished yet. */
   get backlog(): number {
     return this.frames.length;
