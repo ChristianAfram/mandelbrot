@@ -75,7 +75,7 @@ The quality setting gives a range of texels per screen pixel: moving views use t
 
 ## Colour and exposure
 
-The compositor computes colour from the samples: the smooth iteration count picks the hue, the distance the light on the boundary, the field direction the relief. Then follow bloom, a filmic tone curve, vignette and dither. Escape counts grow without bound, so `view/exposure.ts` maps them relative to what is visible and follows changes smoothly. Only the mapping adapts, never the data. `gpu/develop.ts` applies the same formulas on the CPU for thumbnails. There are eight palettes (`gpu/palettes.ts`).
+The compositor computes colour from the samples: the smooth iteration count picks the hue, the distance the light on the boundary, the field direction the relief. Then follow bloom, a filmic tone curve, vignette and dither. Escape counts grow without bound, so `view/exposure.ts` maps them relative to what is visible and follows changes smoothly. It measures patches that always have the same size in relation to the view, so a place has the same colours in every window, at every quality and in every file. Only the mapping adapts, never the data. `gpu/develop.ts` applies the same formulas on the CPU for thumbnails. There are eight palettes (`gpu/palettes.ts`).
 
 ## The planner behind the endless dive
 
@@ -96,15 +96,15 @@ The loops with big integers have one seam, `help.assistant` in `math/assist.ts`,
 `desktop/app` is a Tauri 2 application that shows the same page.
 
 - IPC (calls between page and native code): coordinates travel as hexadecimal integers, orbits and tables as binary (`platform/native.ts`, `platform/wire.ts`, `app/src/orbits.rs`). `core/src/library.rs` caches orbits, so the renderer and the planner share one computation. The exact check uses all cores.
-- Files (`app/src/files.rs`): a file is written while it is computed, under a `.part` name, and renamed when complete. Unfinished files are removed when the window closes.
+- Files (`app/src/files.rs`): a file is written while it is computed, under a `.part` name, and renamed when complete. If its name then belongs to a file that cannot be replaced, it gets the next free one. The window asks before it closes on an unfinished file, and removes it only then.
 - Start on difficult Linux graphics drivers (`app/src/rescue.rs`): each start leaves a note that is settled once pictures have been on screen for a few seconds, or when the window closes in an orderly way. After an unsettled start the next one tries a more compatible renderer setting of WebKitGTK. The setting that worked is kept until the application or NVIDIA driver version changes.
-- A second start brings the first window to the front, and the window size and position are remembered.
+- A second start brings the first window to the front, which also settles the note that the second one has left. The window size and position are remembered.
 
 ## Export
 
 `src/export/studio.ts` turns the current view into files: PNG pictures up to 15360 px, and MP4 films that fall from the whole set down to the view, or climb back up. Every pixel of every frame is computed.
 
-**The stage** (`stage.ts`) borrows the engine. On the screen a picture has to be there in time; in a file it has to be complete. So the stage stops the engine's clock, asks the pyramid for exactly the tiles of one picture (`Pyramid.demand`), keeps the GPU busy with larger portions than a live frame could afford, and draws only when nothing is missing. Tiles for the pictures to come are computed ahead of time. When the job ends, the live view continues where it was.
+**The stage** (`stage.ts`) borrows the engine. On the screen a picture has to be there in time; in a file it has to be complete. So the stage stops the engine's clock, asks the pyramid for exactly the tiles of one picture (`Pyramid.demand`), keeps the GPU busy with larger portions than a live frame could afford, and draws only when nothing is missing. Tiles for the pictures to come are computed ahead of time. When the job ends, the live view continues where it was. A graphics context that is lost draws nothing without saying so, so the stage asks after every picture; a job whose context was reset fails instead of leaving a hole in the file.
 
 **Films** (`film.ts`, `course.ts`). The camera follows the same kind of path as a flight between two places, at constant perceived speed, and rests at both ends. A new level of detail does not pop up: it fades in over a third of an octave while the level below is still sharp, and the filter keeps a constant width in pixels. The exposure adapts in film time. WebCodecs encodes the frames (`codec.ts` picks H.264, else VP9, else AV1), and `mp4.ts` writes them front to back, so a film never has to fit into memory. A film that is stopped can be kept as far as it got.
 

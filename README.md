@@ -23,7 +23,7 @@ The pictures are computed, not invented: no stored video, no repeating loop, no 
 
 | System | File | Install |
 | --- | --- | --- |
-| Windows | installer (`.exe`) | Run it. It installs for the current user. |
+| Windows | installer (`.exe`) | Run it. It installs for the current user. It is not signed, so Windows may warn about an unknown publisher: choose "More info", then "Run anyway". |
 | Fedora | `.rpm` | `sudo dnf install ./<file>.rpm` |
 | Other Linux | AppImage | Make it executable (`chmod +x`) and run it. |
 | Any system with a browser | one `.html` file | Open it, for example with a double-click. |
