@@ -101,6 +101,8 @@ describe('nuclei', () => {
   });
   it('knows the size of the period-2 disc and the period-3 island', () => {
     expect(2 ** complete(nucleusShape(cparse('-1', '0', 128), 2)).sizeLog2).toBeCloseTo(0.5, 10);
+    // From a point that escapes there is no way back, and no end to its digits either.
+    expect(complete(solveNucleus(cparse('0.4', '0.4', 256), 1_000_000, 256, 0))).toBeNull();
     const c = complete(solveNucleus(cparse('-1.75', '0', 128), 3, 128, 0))!;
     expect(2 ** complete(nucleusShape(c, 3)).sizeLog2).toBeCloseTo(0.01903, 3);
   });

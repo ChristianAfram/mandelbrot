@@ -69,7 +69,7 @@ export interface Calls {
 
 /** Work that the service passes on if the platform offers something faster. */
 export interface Favours {
-  arrive: [ArriveArgs, Arrival];
+  arrive: [ArriveArgs, Arrival | null];
   orbit: [OrbitArgs, OrbitData];
 }
 

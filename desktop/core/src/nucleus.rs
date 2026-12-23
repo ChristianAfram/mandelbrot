@@ -1,8 +1,6 @@
 //! The loop of a Newton step towards a nucleus. See `newtonStep` in src/math/nucleus.ts,
 //! which also does the one division at the end.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use crate::float::exponent_of;
 use crate::int::Int;
 use crate::narrow::{Derivative, Narrow};
@@ -19,17 +17,14 @@ pub struct Arrival {
 }
 
 /// Follow z and z′ over one period with `prec` fractional bits for z and, if `long`
-/// is set, `bits` significant bits for z′. None if `stop` was raised on the way.
-pub fn arrive(cr: &Int, ci: &Int, period: u64, prec: usize, bits: usize, long: bool, stop: &AtomicBool) -> Option<Arrival> {
+/// is set, `bits` significant bits for z′. None if the point escapes on the way.
+pub fn arrive(cr: &Int, ci: &Int, period: u64, prec: usize, bits: usize, long: bool) -> Option<Arrival> {
     let mut z = Narrow::new(prec);
     let mut d = Derivative::default();
     let (mut zr, mut zi, mut dr, mut di, mut de) = (Int::zero(), Int::zero(), Int::zero(), Int::zero(), 0i32);
     let mut t = Vec::new();
     let [mut a, mut b, mut s, mut p, mut q, mut k] = [(); 6].map(|_| Int::zero());
-    for n in 1..=period {
-        if n & 63 == 0 && stop.load(Ordering::Relaxed) {
-            return None;
-        }
+    for _ in 0..period {
         d.step(z.x, z.y, z.e);
         if long {
             let after = d.e + d.exponent();
@@ -67,6 +62,9 @@ pub fn arrive(cr: &Int, ci: &Int, period: u64, prec: usize, bits: usize, long: b
         zi.set_add(&q, ci);
         zr.set_add(&p, cr);
         z.set(&zr, &zi);
+        if z.gone() {
+            return None;
+        }
     }
     Some(Arrival { zr, zi, dr, di, de, derivative: d })
 }

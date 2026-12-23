@@ -48,7 +48,8 @@ export interface OrbitArgs {
 }
 
 export interface Assistant {
-  arrive(args: ArriveArgs): Promise<Arrival>;
+  /** Null if the point escapes on the way. */
+  arrive(args: ArriveArgs): Promise<Arrival | null>;
   orbit(args: OrbitArgs): Promise<OrbitData>;
 }
 
