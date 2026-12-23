@@ -15,11 +15,15 @@ const MAX_SAMPLES = 6000;
 export class Exposure {
   base = 3;
   spread = 6;
+  /** log2 px of distance below which the closest fifth of the view lies, at most 0. */
+  density = 0;
   /** Share of the view that belongs to the set. */
   solid = 0;
   private goalBase = 3;
   private goalSpread = 6;
+  private goalDensity = 0;
   private readonly values = new Float64Array(MAX_SAMPLES);
+  private readonly distances = new Float64Array(MAX_SAMPLES);
   private phase = 0;
   private known = false;
 
@@ -34,6 +38,7 @@ export class Exposure {
       cells++;
       solid += c.solid;
       if (c.solid > 0.9 || (cells + this.phase) % stride !== 0 || n >= MAX_SAMPLES) return;
+      this.distances[n] = c.meanDE;
       this.values[n++] = c.lo;
     });
     if (cells === 0) return;
@@ -45,9 +50,14 @@ export class Exposure {
     const mid = at(0.5);
     const high = at(0.9);
     // Between the bulk of the picture and its busy part.
-    const spread = Math.max(1.2, 0.75 * (mid - low) + 0.16 * (high - low));
+    const spread = Math.max(4.5, 0.75 * (mid - low) + 0.16 * (high - low));
     this.goalBase = low - spread * 0.12;
     this.goalSpread = spread;
+    // In crowded views everything is close to the boundary; only the closest
+    // parts may light up fully, or the picture would turn into uniform glare.
+    const d = this.distances.subarray(0, n).sort();
+    const unit = Math.max(0, Math.log2(view.h / 1000));
+    this.goalDensity = Math.max(-7, Math.min(0, d[Math.floor(0.22 * n)]! - 0.7 - unit));
     if (!this.known) this.snap();
   }
 
@@ -59,12 +69,15 @@ export class Exposure {
     this.spread *= Math.exp(ratio * k);
     const gap = this.goalBase - this.base;
     this.base += gap * k;
-    return Math.abs(ratio) > 0.002 || Math.abs(gap) > this.spread * 0.002;
+    const dense = this.goalDensity - this.density;
+    this.density += dense * k;
+    return Math.abs(dense) > 0.01 || Math.abs(ratio) > 0.002 || Math.abs(gap) > this.spread * 0.002;
   }
 
   snap(): void {
     this.base = this.goalBase;
     this.spread = this.goalSpread;
+    this.density = this.goalDensity;
     this.known = true;
   }
 

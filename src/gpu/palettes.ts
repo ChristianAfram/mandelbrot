@@ -1,168 +1,97 @@
 /**
- * Colour palettes, authored as a few keys and interpolated in OKLab with a
- * periodic monotone-free cubic, so transitions stay smooth and never go muddy.
- * Entries are linear-light and may exceed 1: `gain` marks the parts of a palette
- * that should glow.
+ * Colour palettes. Each one consists of two periodic ramps, interpolated in OKLab
+ * so transitions stay smooth and never turn muddy:
+ *
+ *   gas       the open space between structures: strong rhythm of light and dark
+ *   filament  the light carried by the boundary itself: smooth, always luminous
+ *
+ * Luminance comes mostly from the distance to the set, hue from the iteration
+ * count. That keeps space black and lets the structures glow.
  */
 
-export interface PaletteKey {
-  /** Position on the cycle, 0..1. */
-  at: number;
-  color: string;
-  gain?: number;
-}
+export type PaletteKey = readonly [at: number, color: string];
 
 export interface Palette {
   id: string;
   name: string;
   /** One line, shown in the palette picker. */
   note: string;
-  keys: PaletteKey[];
-  /** Strength of the light hugging the boundary. */
+  gas: readonly PaletteKey[];
+  filament: readonly PaletteKey[];
+  /** Palette turns per e-fold of iteration count. */
+  cycles: number;
+  /** Strength of the light on the boundary. */
   glow: number;
   /** Strength of the relief lighting. */
   relief: number;
 }
 
-export const PALETTES: Palette[] = [
+export const PALETTES: readonly Palette[] = [
   {
-    id: 'observatory',
-    name: 'Observatory',
-    note: 'Midnight, electric blue, cyan, gold',
-    glow: 1, relief: 0.55,
-    keys: [
-      { at: 0.0, color: '#03040b' },
-      { at: 0.1, color: '#071238' },
-      { at: 0.24, color: '#0f3fbf' },
-      { at: 0.36, color: '#22b5ec' },
-      { at: 0.44, color: '#e6fbff', gain: 1.35 },
-      { at: 0.52, color: '#f6c65b', gain: 1.25 },
-      { at: 0.62, color: '#a4431f' },
-      { at: 0.72, color: '#4c0f52' },
-      { at: 0.84, color: '#3b1f9e' },
-      { at: 0.93, color: '#0d0b33' },
-    ],
+    id: 'observatory', name: 'Observatory', note: 'Electric blue space, golden filaments',
+    cycles: 0.36, glow: 0.5, relief: 0.6,
+    gas: [[0, '#010208'], [0.1, '#04103c'], [0.2, '#0a3fc4'], [0.27, '#1c9be6'], [0.33, '#0b3f6e'], [0.41, '#0a1130'],
+      [0.5, '#5a3410'], [0.57, '#e0a03c'], [0.63, '#7a2c1c'], [0.71, '#2a0a2c'], [0.8, '#7a1f96'], [0.87, '#3a1c8a'], [0.94, '#0c0a30']],
+    filament: [[0, '#2a5cff'], [0.18, '#3aa8ff'], [0.32, '#8fe8ff'], [0.46, '#ffe2a0'], [0.6, '#ff9a4a'], [0.74, '#ff4fa0'], [0.88, '#9a5cff']],
   },
   {
-    id: 'nebula',
-    name: 'Nebula',
-    note: 'Violet, magenta, rose, pale cyan',
-    glow: 1.1, relief: 0.5,
-    keys: [
-      { at: 0.0, color: '#050210' },
-      { at: 0.14, color: '#1f0a4d' },
-      { at: 0.28, color: '#6a1fc7' },
-      { at: 0.4, color: '#d92bb0', gain: 1.1 },
-      { at: 0.5, color: '#ffc6dd', gain: 1.4 },
-      { at: 0.6, color: '#ff8a5c', gain: 1.1 },
-      { at: 0.72, color: '#7c1745' },
-      { at: 0.86, color: '#16407a' },
-      { at: 0.94, color: '#06112a' },
-    ],
+    id: 'nebula', name: 'Nebula', note: 'Violet and magenta gas, icy light',
+    cycles: 0.36, glow: 0.5, relief: 0.6,
+    gas: [[0, '#030108'], [0.1, '#1a0540'], [0.21, '#5a18b8'], [0.29, '#c63ad0'], [0.35, '#5a1560'], [0.43, '#160a2c'],
+      [0.53, '#0c3f5e'], [0.6, '#3cc4d8'], [0.66, '#14506e'], [0.74, '#10102e'], [0.83, '#8a2350'], [0.89, '#4a1244'], [0.95, '#0e0620']],
+    filament: [[0, '#7a4cff'], [0.18, '#c264ff'], [0.32, '#ff9ae0'], [0.46, '#ffe0ea'], [0.6, '#9af0ff'], [0.74, '#4ab4ff'], [0.88, '#ff6a9c']],
   },
   {
-    id: 'abyss',
-    name: 'Abyss',
-    note: 'Bioluminescence in deep water',
-    glow: 1.25, relief: 0.45,
-    keys: [
-      { at: 0.0, color: '#010608' },
-      { at: 0.18, color: '#04212c' },
-      { at: 0.34, color: '#046a73' },
-      { at: 0.46, color: '#26d8bd', gain: 1.15 },
-      { at: 0.54, color: '#e9ffe9', gain: 1.4 },
-      { at: 0.64, color: '#3f8fe8' },
-      { at: 0.78, color: '#14246e' },
-      { at: 0.92, color: '#04081f' },
-    ],
+    id: 'abyss', name: 'Abyss', note: 'Bioluminescence in deep water',
+    cycles: 0.36, glow: 0.5, relief: 0.6,
+    gas: [[0, '#000406'], [0.11, '#02202e'], [0.22, '#046a78'], [0.29, '#1fd0b4'], [0.35, '#0a4a58'], [0.44, '#031420'],
+      [0.54, '#0a2c74'], [0.61, '#3a86ea'], [0.67, '#142e78'], [0.76, '#050a24'], [0.85, '#1c5a50'], [0.92, '#04181e']],
+    filament: [[0, '#0a9ec0'], [0.18, '#2ae0c8'], [0.32, '#b4ffd8'], [0.46, '#f6ffc8'], [0.6, '#7ad8ff'], [0.74, '#5a8cff'], [0.88, '#3ad0d8']],
   },
   {
-    id: 'event-horizon',
-    name: 'Event Horizon',
-    note: 'Accretion fire around a black core',
-    glow: 1.2, relief: 0.6,
-    keys: [
-      { at: 0.0, color: '#040202' },
-      { at: 0.16, color: '#2a0705' },
-      { at: 0.32, color: '#a02208' },
-      { at: 0.44, color: '#ff8a1f', gain: 1.25 },
-      { at: 0.53, color: '#fff3cf', gain: 1.6 },
-      { at: 0.62, color: '#b9d6ff', gain: 1.1 },
-      { at: 0.74, color: '#2e5ea8' },
-      { at: 0.88, color: '#0a1530' },
-    ],
+    id: 'event-horizon', name: 'Event Horizon', note: 'Accretion fire around cold steel',
+    cycles: 0.36, glow: 0.5, relief: 0.6,
+    gas: [[0, '#040101'], [0.11, '#2c0604'], [0.21, '#a82408'], [0.28, '#ff8a20'], [0.34, '#8a2a0a'], [0.43, '#1a0606'],
+      [0.54, '#1a2c50'], [0.61, '#7aa8e0'], [0.67, '#243a66'], [0.76, '#0c0a18'], [0.85, '#6a1410'], [0.92, '#1c0504']],
+    filament: [[0, '#ff3a10'], [0.18, '#ff8a2a'], [0.32, '#ffd88a'], [0.46, '#fff6e4'], [0.6, '#b8d8ff'], [0.74, '#ff9a5a'], [0.88, '#ff5a30']],
   },
   {
-    id: 'gilded',
-    name: 'Gilded',
-    note: 'Gold leaf on lacquer',
-    glow: 0.8, relief: 0.95,
-    keys: [
-      { at: 0.0, color: '#050403' },
-      { at: 0.2, color: '#2b1a0a' },
-      { at: 0.38, color: '#8d5a1c' },
-      { at: 0.5, color: '#f0c565', gain: 1.2 },
-      { at: 0.58, color: '#fff6dc', gain: 1.4 },
-      { at: 0.7, color: '#8b8271' },
-      { at: 0.84, color: '#20262e' },
-    ],
+    id: 'gilded', name: 'Gilded', note: 'Gold leaf on black lacquer',
+    cycles: 0.36, glow: 0.42, relief: 0.85,
+    gas: [[0, '#030201'], [0.12, '#1c1006'], [0.23, '#7a4a16'], [0.3, '#e8b456'], [0.36, '#6e4416'], [0.45, '#120c08'],
+      [0.55, '#2c3038'], [0.62, '#8a909a'], [0.68, '#2c2e34'], [0.77, '#0a0806'], [0.86, '#4a2a12'], [0.93, '#120a05']],
+    filament: [[0, '#b87a2a'], [0.25, '#f0c060'], [0.45, '#fff0c8'], [0.65, '#e8e4da'], [0.85, '#d89a4a']],
   },
   {
-    id: 'aurora',
-    name: 'Aurora',
-    note: 'Polar light over ice',
-    glow: 1, relief: 0.4,
-    keys: [
-      { at: 0.0, color: '#02060c' },
-      { at: 0.15, color: '#0a2a4a' },
-      { at: 0.3, color: '#0f8f7a' },
-      { at: 0.42, color: '#8ef7a4', gain: 1.2 },
-      { at: 0.52, color: '#f3ffe6', gain: 1.3 },
-      { at: 0.64, color: '#c25bd6' },
-      { at: 0.78, color: '#4a1d8f' },
-      { at: 0.92, color: '#0a0b2b' },
-    ],
+    id: 'aurora', name: 'Aurora', note: 'Polar green and violet over ice',
+    cycles: 0.36, glow: 0.46, relief: 0.6,
+    gas: [[0, '#010407'], [0.11, '#052030'], [0.21, '#0a7a5e'], [0.28, '#5af0a0'], [0.34, '#0e5a56'], [0.43, '#060f26'],
+      [0.53, '#3a1a80'], [0.6, '#b06af0'], [0.66, '#3c1c78'], [0.75, '#080a20'], [0.84, '#0e4a74'], [0.92, '#04121e']],
+    filament: [[0, '#10c8a0'], [0.18, '#6affa0'], [0.32, '#e0ffd0'], [0.46, '#d8f0ff'], [0.6, '#d0a8ff'], [0.74, '#a070ff'], [0.88, '#40b0e0']],
   },
   {
-    id: 'spectrograph',
-    name: 'Spectrograph',
-    note: 'Even-lightness scientific scale',
-    glow: 0.7, relief: 0.5,
-    keys: [
-      { at: 0.0, color: '#0b0a1c' },
-      { at: 0.16, color: '#30308f' },
-      { at: 0.32, color: '#1f7fbf' },
-      { at: 0.46, color: '#33b98d' },
-      { at: 0.58, color: '#c8d84a', gain: 1.1 },
-      { at: 0.68, color: '#fbeeb0', gain: 1.3 },
-      { at: 0.78, color: '#e9813a' },
-      { at: 0.88, color: '#8f2258' },
-      { at: 0.95, color: '#2b0f3a' },
-    ],
+    id: 'spectrograph', name: 'Spectrograph', note: 'The whole spectrum, fast bands',
+    cycles: 0.5, glow: 0.42, relief: 0.7,
+    gas: [[0, '#02020a'], [0.08, '#0a1260'], [0.16, '#1454e0'], [0.22, '#20c4e0'], [0.28, '#0a4a5a'], [0.35, '#0a1810'], [0.42, '#5a7a10'],
+      [0.48, '#f0d040'], [0.54, '#a04010'], [0.61, '#280a14'], [0.69, '#c01860'], [0.76, '#6a1480'], [0.83, '#160a30'], [0.9, '#3030a0'], [0.96, '#0a0a30']],
+    filament: [[0, '#4a7aff'], [0.16, '#40d8ff'], [0.3, '#b0ffc0'], [0.44, '#fff0a0'], [0.58, '#ff9040'], [0.72, '#ff4a8a'], [0.86, '#b060ff']],
   },
   {
-    id: 'silver',
-    name: 'Silver Gelatin',
-    note: 'Monochrome, like an old glass plate',
-    glow: 0.9, relief: 0.9,
-    keys: [
-      { at: 0.0, color: '#030304' },
-      { at: 0.25, color: '#23262b' },
-      { at: 0.44, color: '#8c929b' },
-      { at: 0.55, color: '#fbf8f0', gain: 1.4 },
-      { at: 0.68, color: '#867f76' },
-      { at: 0.86, color: '#1d1b1b' },
-    ],
+    id: 'silver', name: 'Silver Gelatin', note: 'Monochrome, like an old glass plate',
+    cycles: 0.36, glow: 0.4, relief: 0.85,
+    gas: [[0, '#020203'], [0.12, '#101216'], [0.23, '#4c525c'], [0.3, '#c8ccd2'], [0.36, '#4a4e56'], [0.45, '#0c0d10'],
+      [0.55, '#3a3632'], [0.62, '#b8b0a4'], [0.68, '#3a3632'], [0.77, '#08080a'], [0.88, '#24282e']],
+    filament: [[0, '#8a94a4'], [0.3, '#e8ecf2'], [0.5, '#fffaf0'], [0.75, '#d8d0c4']],
   },
 ];
 
 const srgbToLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
-function toOklab(hex: string, gain: number): [number, number, number] {
+function toOklab(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
-  const r = srgbToLinear(((n >> 16) & 255) / 255) * gain;
-  const g = srgbToLinear(((n >> 8) & 255) / 255) * gain;
-  const b = srgbToLinear((n & 255) / 255) * gain;
+  const r = srgbToLinear(((n >> 16) & 255) / 255);
+  const g = srgbToLinear(((n >> 8) & 255) / 255);
+  const b = srgbToLinear((n & 255) / 255);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -186,9 +115,9 @@ function fromOklab(L: number, a: number, b: number): [number, number, number] {
 
 export const LUT_SIZE = 1024;
 
-/** Bake a palette into RGBA float texels (linear light). */
-export function bakePalette(p: Palette): Float32Array {
-  const keys = p.keys.map((k) => ({ at: k.at, lab: toOklab(k.color, k.gain ?? 1) }));
+/** Bake one ramp into RGBA float texels (linear light). */
+export function bakeRamp(ramp: readonly PaletteKey[]): Float32Array {
+  const keys = ramp.map(([at, color]) => ({ at, lab: toOklab(color) }));
   const n = keys.length;
   const at = (i: number): number => keys[((i % n) + n) % n]!.at + Math.floor(i / n);
   const lab = (i: number, c: number): number => keys[((i % n) + n) % n]!.lab[c]!;
@@ -221,8 +150,8 @@ export function bakePalette(p: Palette): Float32Array {
   return out;
 }
 
-/** CSS gradient preview of a palette. */
-export function paletteCss(p: Palette): string {
-  const stops = [...p.keys, { ...p.keys[0]!, at: 1 }].map((k) => `${k.color} ${(k.at * 100).toFixed(1)}%`);
-  return `linear-gradient(90deg in oklab, ${stops.join(', ')})`;
+/** CSS gradient preview of a ramp. */
+export function rampCss(ramp: readonly PaletteKey[], angle = 90): string {
+  const stops = [...ramp, [1, ramp[0]![1]] as const].map(([at, color]) => `${color} ${(at * 100).toFixed(1)}%`);
+  return `linear-gradient(${angle}deg in oklab, ${stops.join(', ')})`;
 }

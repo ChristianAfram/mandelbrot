@@ -35,8 +35,8 @@ export interface EngineEvents {
 }
 
 const DEFAULT_LOOK: Look = {
-  base: 0, spread: 1, cycles: 0.3, phase: 0.06, glow: 1, relief: 0.55, haze: 1,
-  interior: 0.35, bloom: 0.5, exposure: 1, vignette: 1, fade: 1, lightAngle: 2.2,
+  base: 0, spread: 1, cycles: 0.36, phase: 0.04, glow: 0.5, density: 0, relief: 0.6, haze: 1,
+  bloom: 0.35, exposure: 0.95, vignette: 1, fade: 1, lightAngle: 2.2 + Math.PI,
 };
 
 export class Engine {
@@ -252,6 +252,8 @@ export class Engine {
     const tiles = pyramid.paint(now, view, moving);
     look.base = this.exposure.base;
     look.spread = this.exposure.spread;
+    look.density = this.exposure.density;
+    look.cycles = this.palette.cycles;
     look.glow = this.palette.glow;
     look.relief = this.palette.relief;
     const density = 2 ** (pyramid.finestLevel(view) - view.scale);

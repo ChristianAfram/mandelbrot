@@ -11,65 +11,65 @@ out vec2 vTexel;
 flat out vec2 vInfo;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vec2 p = aRect.xy + corner * aRect.z;
+  /* Overlap neighbours by a hair, so rounding can never open a seam. */
+  vec2 hair = (corner - 0.5) * 0.04;
+  vec2 p = aRect.xy + corner * aRect.z + hair;
   p = vec2(p.x * uSpin.x - p.y * uSpin.y, p.x * uSpin.y + p.y * uSpin.x);
   gl_Position = vec4(p / uView * 2.0, 0.0, 1.0);
-  vTexel = aTile.xy + corner * aTile.z;
+  vTexel = aTile.xy + corner * aTile.z + hair * aTile.w;
   vInfo = vec2(aRect.w, aTile.w);
 }`;
 
 /**
- * Colour happens here, from mathematical quantities only: smooth iteration
- * count, distance to the boundary, field direction, and — inside the set — the
- * multiplier of the attracting cycle.
+ * Colour happens here, from mathematical quantities only: the smooth iteration
+ * count sets the hue, the distance to the boundary the light, and the direction
+ * of the potential's field the relief.
  */
 export const COMPOSITE_FRAG = HEADER + RECORD + /* glsl */ `
 uniform usampler2D uSamples;
-uniform sampler2D uPalette;       /* row 0: current, row 1: previous */
+uniform sampler2D uPalette;       /* rows: gas, filament, and the same of the previous palette */
 uniform float uPaletteMix;
 uniform ivec2 uBase;              /* integer iteration offset */
 uniform vec4 uTone;               /* base fraction, 1/spread, cycles, phase */
-uniform vec4 uLook;               /* glow, relief, haze, interior */
+uniform vec4 uLook;               /* glow, relief, haze, density: log2 px at which the boundary glows fully */
 uniform vec2 uLight;              /* light direction, already in plane orientation */
-uniform float uViewLog;           /* log2 of the view diagonal in px */
+uniform vec2 uScale;              /* log2 of the line-width unit in px, log2 of the view height in px */
 uniform int uTaps;
 in vec2 vTexel;
 flat in vec2 vInfo;
 layout(location = 0) out vec4 o;
 
-vec3 lookup(float t) {
-  vec3 a = texture(uPalette, vec2(t, 0.25)).rgb;
-  return uPaletteMix >= 1.0 ? a : mix(texture(uPalette, vec2(t, 0.75)).rgb, a, uPaletteMix);
+vec3 ramp(float t, float row) {
+  vec3 a = texture(uPalette, vec2(t, (row + 0.5) * 0.25)).rgb;
+  return uPaletteMix >= 1.0 ? a : mix(texture(uPalette, vec2(t, (row + 2.5) * 0.25)).rgb, a, uPaletteMix);
+}
+
+/* The built-in asinh loses all precision for large negative arguments. */
+float softLog(float x) {
+  float a = abs(x);
+  return (x < 0.0 ? -1.0 : 1.0) * log(a + sqrt(a * a + 1.0));
 }
 
 vec3 shade(uvec2 d, float logScale) {
-  if (d.x >= N_UNRESOLVED) {
-    if (d.x == N_UNRESOLVED) return vec3(0.0);
-    /* log2 multiplier per iteration: 0 at the edge of a component, −∞ at its centre */
-    float rate = -uintBitsToFloat(d.y);
-    float rim = exp2(-rate * 60.0);
-    return lookup(0.22) * uLook.w * rim;
-  }
+  if (d.x >= N_UNRESOLVED) return vec3(0.0);
   float x = (float(int(d.x) - uBase.x) + float(d.y >> 20) / 4096.0 - uTone.x) * uTone.y;
-  float t = uTone.z * asinh(x) + uTone.w;
+  float t = uTone.z * softLog(x) + uTone.w;
   float de = float((d.y >> 10) & 1023u) / DE_STEP + DE_MIN + logScale;    /* log2 px on screen */
   float ang = float(d.y & 1023u) / 1024.0 * TAU;
 
-  vec3 c = lookup(t);
-
   /* Relief: light the potential as if it were a surface. */
-  float slope = dot(vec2(cos(ang), sin(ang)), uLight);
-  float lit = (slope + 1.1) / 2.1;
-  c *= mix(1.0, 0.25 + 1.35 * lit * lit, uLook.y);
+  float lit = clamp(0.5 + 0.5 * dot(vec2(cos(ang), sin(ang)), uLight), 0.0, 1.0);
+  float relief = 1.0 - uLook.y + uLook.y * (0.12 + 2.0 * lit * lit * sqrt(sqrt(lit)));
 
-  /* Haze: open space far from any structure sinks into darkness. */
-  float far = clamp((de - (uViewLog - 7.5)) / 6.5, 0.0, 1.0);
-  c *= mix(1.0, exp2(-3.2 * far), uLook.z);
+  /* Gas: open space sinks into darkness with distance from any structure. */
+  float far = clamp((de - uScale.y + 6.3) / 5.0, 0.0, 1.0);
+  vec3 gas = ramp(t, 0.0) * relief * exp2(-3.0 * uLook.z * far);
 
-  /* Light gathers at the boundary itself. */
-  float near = exp2(-max(de + 0.5, 0.0) * 0.9);
-  c += lookup(t + 0.08) * near * uLook.x * 0.9;
-  return c;
+  /* Filaments: light gathers on the boundary itself. */
+  float rise = de - uScale.x - uLook.w;
+  float near = exp2(-1.2 * max(rise, 0.0));
+  float open = smoothstep(-1.5, 1.5, rise);
+  return gas * (0.35 + 0.65 * open) + ramp(t * 0.8, 1.0) * (near * uLook.x * (0.6 + 0.4 * relief));
 }
 
 void main() {
@@ -90,9 +90,9 @@ void main() {
     weight = 1.0;
   } else {
     /* Minified: tent as wide as the pixel footprint, so detail averages instead of sparkling. */
-    float h = float(uTaps - 1) * 0.5;
-    ivec2 b = uTaps == 3 ? ivec2(floor(u + 0.5)) - 1 : ivec2(floor(u)) - 1;
-    float R = max(1.0, min(r, h + 0.75));
+    float h = float(uTaps) * 0.5;
+    ivec2 b = ivec2(floor(u + fract(h))) - (uTaps - 1) / 2;
+    float R = max(1.0, min(r, h));
     for (int j = 0; j < uTaps; j++) {
       for (int i = 0; i < uTaps; i++) {
         ivec2 q = b + ivec2(i, j);

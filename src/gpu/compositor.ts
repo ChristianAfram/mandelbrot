@@ -1,7 +1,7 @@
 /** Turns sample tiles into the final image: shading, HDR blend, bloom, grading. */
 
 import { createTarget, createTexture, deleteTarget, type GL, type Program, type Target } from './gl';
-import { bakePalette, LUT_SIZE, type Palette } from './palettes';
+import { bakeRamp, LUT_SIZE, type Palette } from './palettes';
 import { FULLSCREEN_VERT } from './shaders/common';
 import { COMPOSITE_FRAG, COMPOSITE_VERT, DOWNSAMPLE_FRAG, FINISH_FRAG, UPSAMPLE_FRAG } from './shaders/display';
 
@@ -24,10 +24,12 @@ export interface Look {
   spread: number;
   cycles: number;
   phase: number;
+  /** Light on the boundary, and the distance (log2 of line widths) at which it peaks. */
   glow: number;
+  density: number;
   relief: number;
+  /** How strongly open space falls off into darkness. */
   haze: number;
-  interior: number;
   bloom: number;
   exposure: number;
   vignette: number;
@@ -67,7 +69,7 @@ export class Compositor {
     this.up = makeProgram('bloom-up', FULLSCREEN_VERT, UPSAMPLE_FRAG);
     this.finish = makeProgram('finish', FULLSCREEN_VERT, FINISH_FRAG);
 
-    this.palette = createTexture(gl, gl.RGBA16F, LUT_SIZE, 2, gl.LINEAR);
+    this.palette = createTexture(gl, gl.RGBA16F, LUT_SIZE, 4, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
 
     this.empty = gl.createVertexArray()!;
@@ -91,10 +93,12 @@ export class Compositor {
   /** Switch palettes with a cross-fade. */
   setPalette(p: Palette, instant = false): void {
     const { gl } = this;
-    const next = bakePalette(p);
+    const next = new Float32Array(LUT_SIZE * 8);
+    next.set(bakeRamp(p.gas));
+    next.set(bakeRamp(p.filament), LUT_SIZE * 4);
     gl.bindTexture(gl.TEXTURE_2D, this.palette);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 1, LUT_SIZE, 1, gl.RGBA, gl.FLOAT, this.current ?? next);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LUT_SIZE, 1, gl.RGBA, gl.FLOAT, next);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 2, LUT_SIZE, 2, gl.RGBA, gl.FLOAT, this.current ?? next);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LUT_SIZE, 2, gl.RGBA, gl.FLOAT, next);
     this.paletteMix = instant || !this.current ? 1 : 0;
     this.current = next;
   }
@@ -159,9 +163,10 @@ export class Compositor {
       p.tex('uSamples', 0, this.samples.tex).tex('uPalette', 1, this.palette).f('uPaletteMix', this.paletteMix)
         .f2('uView', w, h).f2('uSpin', Math.cos(roll), Math.sin(roll))
         .i2('uBase', baseInt, 0).f4('uTone', look.base - baseInt, 1 / look.spread, look.cycles, look.phase)
-        .f4('uLook', look.glow, look.relief, look.haze, look.interior)
+        .f4('uLook', look.glow, look.relief, look.haze, look.density)
         .f2('uLight', Math.cos(la), Math.sin(la))
-        .f('uViewLog', Math.log2(Math.hypot(w, h))).i('uTaps', taps);
+        // Lines are a pixel wide, or a thousandth of the picture on large screens.
+        .f2('uScale', Math.max(0, Math.log2(h / 1000)), Math.log2(h)).i('uTaps', taps);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(this.empty);

@@ -11,6 +11,7 @@
 
 import { createFramebuffer, createTarget, createTexture, Program, Readback, type GL, type Target } from './gl';
 import type { GpuReference } from './reference';
+import type { Boundary } from '../math/components';
 import { BLA_MAX_LEVEL } from '../math/constants';
 import { ITERATE_DIRECT, iteratePerturbed, ITERATE_VERT, MAX_SLOTS } from './shaders/iterate';
 import { CELLS, COPY_VERT, FINALIZE_FRAG, REDUCE_FRAG } from './shaders/resolve';
@@ -34,10 +35,14 @@ export interface JobSpec {
   /** log2 of the texel size. */
   pxLog2: number;
   limit: number;
+  /** How far the limit may be raised without a single point escaping. */
+  patience: number;
   maxLimit: number;
   /** Destination in the sample atlas, texels. */
   destX: number;
   destY: number;
+  /** Closed-form boundary crossing this tile, if any. */
+  component: Boundary | null;
 }
 
 /** Per-tile summary: CELLS×CELLS blocks, row-major from the lower left. */
@@ -96,12 +101,17 @@ interface Batch {
   limits: Int32Array;
 }
 
-/** Tiles where at least this share escapes in the second half of the budget get a higher limit. */
+/**
+ * A tile gets a higher limit when at least this share of it escaped in the second
+ * half of the budget. The bar rises with every extension, since each one costs as
+ * much as everything before it.
+ */
 const LATE_SHARE = 1 / 4096;
 /** Undecided points tolerated as black. */
 const UNDECIDED_SHARE = 1 / 500;
 /** Rough GPU cost of one loop step per strategy, relative to Direct. */
 const STEP_COST = [1, 2.2, 4];
+const NOTHING = [0, 0, 0, 0];
 /** Fewer steps than this per pass waste time on loading and storing state. */
 const MIN_STEPS = 48;
 
@@ -123,6 +133,9 @@ export class TileIterator {
   private readonly reduce: Program;
   private readonly bufA = new Float32Array(MAX_SLOTS * 4);
   private readonly bufB = new Int32Array(MAX_SLOTS * 4);
+  private readonly bufC = new Float32Array(MAX_SLOTS * 4);
+  private readonly bufD = new Float32Array(MAX_SLOTS * 4);
+  private readonly bufE = new Float32Array(MAX_SLOTS * 4);
   private readonly bufCopy = new Int32Array(MAX_SLOTS * 4);
   private readonly bufInfo = new Int32Array(MAX_SLOTS * 4);
 
@@ -304,6 +317,10 @@ export class TileIterator {
       this.bufB[i * 4 + 1] = s.fresh ? -s.limit : s.limit;
       this.bufB[i * 4 + 2] = s.x;
       this.bufB[i * 4 + 3] = s.y;
+      const b = spec.component;
+      this.bufC.set(b ? [b.v, b.x, b.y, 1] : NOTHING, i * 4);
+      this.bufD.set(b ? [b.xx, b.xy, b.yy, 0] : NOTHING, i * 4);
+      this.bufE.set(b ? [b.cx, b.cy, b.q, 0] : NOTHING, i * 4);
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     gl.viewport(0, 0, this.atlasW, this.atlasH);
@@ -315,6 +332,7 @@ export class TileIterator {
     }
     p.i('uSteps', steps).f2('uAtlas', this.atlasW, this.atlasH).f('uTile', tile);
     p.fv4('uA', this.bufA).iv4('uB', this.bufB);
+    if (strategy !== Strategy.Direct) p.fv4('uC', this.bufC).fv4('uD', this.bufD).fv4('uE', this.bufE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, group.length);
     for (const s of group) {
       s.side = (1 - s.side) as 0 | 1;
@@ -400,11 +418,13 @@ export class TileIterator {
       if (pending > exhausted) return;
       if (exhausted > 0 && slot.limit < slot.job.spec.maxLimit) {
         // Undecided points remain. Go on if points were still escaping close to
-        // the limit, if none has escaped at all, or if the undecided share is
-        // visible and the limit is still moderate.
+        // the limit, or while the limit is moderate and a visible share is open.
+        // If nothing escaped at all, the limit itself may have been a bad guess.
         const escaped = total - pending - interior;
-        const unsettled = late > total * LATE_SHARE || escaped === 0
-          || (exhausted > total * UNDECIDED_SHARE && slot.limit < slot.job.spec.limit * 8);
+        const { spec } = slot.job;
+        const grown = slot.limit / spec.limit;
+        const unsettled = late > total * LATE_SHARE * grown
+          || (exhausted > total * UNDECIDED_SHARE && grown < (escaped === 0 ? spec.patience : 4));
         if (unsettled) {
           slot.limit = Math.min(slot.job.spec.maxLimit, slot.limit * 2);
           slot.steps = 0;

@@ -13,14 +13,23 @@ precision highp float;
 precision highp int;
 uniform vec4 uA[${MAX_SLOTS}];
 uniform ivec4 uB[${MAX_SLOTS}];
+uniform vec4 uC[${MAX_SLOTS}];
+uniform vec4 uD[${MAX_SLOTS}];
+uniform vec4 uE[${MAX_SLOTS}];
 uniform vec2 uAtlas;
 uniform float uTile;
 flat out vec4 vA;       /* δc of the slot's first pixel (mantissa), pixel size (mantissa), log2 max|δc| */
 flat out ivec4 vB;      /* exponent of δc, iteration limit (negative: first pass), slot origin */
 flat out float vInterior;
+flat out vec4 vC;       /* boundary of the main cardioid or period-2 disc: value, gradient, 1 if relevant */
+flat out vec4 vD;       /* its terms of second */
+flat out vec4 vE;       /* and higher order */
 void main() {
   vA = uA[gl_InstanceID];
   vB = uB[gl_InstanceID];
+  vC = uC[gl_InstanceID];
+  vD = uD[gl_InstanceID];
+  vE = uE[gl_InstanceID];
   /* Exterior orbits can shrink like n^-2 while passing a parabolic point. */
   vInterior = -(24.0 + 2.0 * log2(float(abs(vB.y)) + 1.0));
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
@@ -35,6 +44,9 @@ uniform int uSteps;
 flat in vec4 vA;
 flat in ivec4 vB;
 flat in float vInterior;
+flat in vec4 vC;
+flat in vec4 vD;
+flat in vec4 vE;
 layout(location = 0) out uvec4 o0;
 layout(location = 1) out uvec4 o1;
 `;
@@ -139,6 +151,15 @@ void main() {
     n = int(s1.y);
     m = int(s1.z);
     L = uintBitsToFloat(s1.w);
+  } else if (vC.w > 0.0) {
+    /* The boundary function is a polynomial, so this is exact; the margin covers rounding. */
+    vec2 k = vec2(p - vB.zw);
+    float r = dot(k, k);
+    if (vC.x + dot(vC.yz, k) + dot(vD.xyz, vec3(k.x * k.x, k.x * k.y, k.y * k.y)) + r * (dot(vE.xy, k) + vE.z * r) < -1e-3) {
+      o0 = uvec4(0u);
+      o1 = uvec4(0u, 1u, INTERIOR << 28, 0u);
+      return;
+    }
   }
 
   uint status = ACTIVE;

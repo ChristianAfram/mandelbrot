@@ -10,6 +10,7 @@
  */
 
 import { bigToFloatExp, crescale, type CPoint } from '../math/bigfixed';
+import { componentTest } from '../math/components';
 import { feMul, feNormalize, feToNumber } from '../math/floatexp';
 import { Strategy, type Job, type TileIterator, type TileSummary } from '../gpu/iterator';
 import { CELLS } from '../gpu/shaders/resolve';
@@ -396,14 +397,15 @@ export class Pyramid {
       tile.slot = slot;
       this.owners[slot] = tile;
     }
-    const limit = this.expect(tile, reference);
+    const { limit, sure } = this.expect(tile, reference);
     const job: Job = {
       priority: tile.priority,
       spec: {
         strategy, reference, x, y, e, pxLog2: -level,
-        limit, maxLimit: Math.min(1 << 26, Math.max(1 << 16, limit * 64)),
+        limit, patience: sure ? 4 : 256, maxLimit: Math.min(1 << 26, Math.max(1 << 16, limit * 256)),
         destX: (tile.slot % this.cols) * TILE,
         destY: Math.floor(tile.slot / this.cols) * TILE,
+        component: reference ? componentTest({ re: ox, im: oy, prec: level + 1 }, level, TILE) : null,
       },
       onSamples: (final) => {
         if (tile.born < 0) tile.born = performance.now();
@@ -427,24 +429,25 @@ export class Pyramid {
   }
 
   /** First guess of the iteration limit; the iterator raises it where needed. */
-  private expect(tile: Tile, reference: GpuReference | null): number {
+  private expect(tile: Tile, reference: GpuReference | null): { limit: number; sure: boolean } {
     let known = 0;
     let t: Tile | null = tile;
     for (let k = 0; k < 6 && t; k++) {
       t = this.parent(t);
-      if (t?.summary) {
+      if (t?.summary?.maxN) {
         known = t.summary.maxN * 1.4 + 100 * (k + 1);
         break;
       }
     }
-    if (known === 0) {
+    const sure = known > 0;
+    if (!sure) {
       const { level } = tile.grid;
       for (let k = 0; k < 6 && known === 0; k++) known = (this.peaks.get(level - k) ?? this.peaks.get(level + k) ?? 0) * 1.4;
       if (reference?.period) known = Math.max(known, reference.period * 2.5 + 500);
       if (reference?.end === 'escaped') known = Math.max(known, reference.length * 1.3);
       known = Math.max(known, 200 + 40 * level);
     }
-    return Math.ceil(Math.max(256, known) / 64) * 64;
+    return { limit: Math.ceil(Math.max(256, known) / 64) * 64, sure };
   }
 
   parent(tile: Tile): Tile | null {
