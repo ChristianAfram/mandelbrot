@@ -15,6 +15,8 @@ class SimulatedGpu {
   perPass = 0;
   /** Steps in which the timers count, ms. Infinite: they always say zero. */
   tick = 1e-6;
+  /** Does everything while it is called, as some software renderers do, so that nothing is left to wait for. */
+  blocking = false;
   private busyUntil = 0;
   private pending = 0;
   private query: { ms: number } | null = null;
@@ -51,7 +53,8 @@ class SimulatedGpu {
   }
 
   spend(ms: number): void {
-    this.pending += ms;
+    if (this.blocking) vi.advanceTimersByTime(ms);
+    else this.pending += ms;
     if (this.query) this.query.ms += ms;
   }
 }
@@ -148,6 +151,30 @@ describe.each([['timer queries', true], ['fences alone', false]] as const)('fram
     const before = g.budget;
     run(gpu, g, 60, undefined, () => 0.0005);
     expect(g.budget).toBeGreaterThan(before / 2);
+  });
+
+  it.each([0.02, 1, 5])('sees the work of a renderer that is done before the call returns, at %f ms per million steps', (perMillion) => {
+    const gpu = new SimulatedGpu(timers);
+    gpu.blocking = true;
+    gpu.perMillion = perMillion;
+    const g = new Governor(gpu.gl);
+    run(gpu, g, 400);
+    const spent: number[] = [];
+    run(gpu, g, 200, (ms) => spent.push(ms));
+    expect(Math.max(...spent)).toBeLessThan(1000 / 60);
+    // A picture for a file is made without drawing on the screen in between.
+    for (let k = 0; k < 300; k++) {
+      g.poll();
+      g.grant(12);
+      const { budget } = g;
+      g.iterate(() => {
+        gpu.spend((budget / 1e6) * perMillion);
+        return budget;
+      });
+      g.submit(budget, false);
+      if (k >= 100) expect((budget / 1e6) * perMillion).toBeLessThan(30);
+      vi.advanceTimersByTime(4);
+    }
   });
 
   it('starts with care after a rest, in which a card slows down', () => {

@@ -15,7 +15,8 @@ interface TimerExtension {
 }
 
 interface Frame {
-  issued: number;
+  /** When its first command was given. */
+  began: number;
   work: number;
   painted: boolean;
   done: WebGLSync;
@@ -50,6 +51,11 @@ export class Governor {
   /** When work was last handed out; infinite while a rest has been taken into account. */
   private worked = Infinity;
   private readonly frames: Frame[] = [];
+  /**
+   * When the first command of the present frame was given. That counts, not when the last
+   * one was: some renderers do the work while they are called, and are done by then.
+   */
+  private began = Infinity;
   private finished = 0;
   private timer = 0;
   private lastTick = 0;
@@ -94,14 +100,19 @@ export class Governor {
 
   /** Time the commands issued by `fn`. */
   iterate(fn: () => number): number {
+    const start = performance.now();
     this.begin();
     const work = fn();
     this.end(Kind.Iterate, work);
-    if (work > 0) this.worked = performance.now();
+    if (work > 0) {
+      this.began = Math.min(this.began, start);
+      this.worked = performance.now();
+    }
     return work;
   }
 
   draw(fn: () => void): void {
+    this.began = Math.min(this.began, performance.now());
     this.begin();
     fn();
     this.end(Kind.Draw, 1);
@@ -125,8 +136,10 @@ export class Governor {
     const { gl } = this;
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
+    const began = Math.min(this.began, performance.now());
+    this.began = Infinity;
     if (!done) return;
-    this.frames.push({ issued: performance.now(), work, painted, done });
+    this.frames.push({ began, work, painted, done });
     this.schedule();
   }
 
@@ -147,7 +160,7 @@ export class Governor {
       if (gl.getSyncParameter(f.done, gl.SYNC_STATUS) !== gl.SIGNALED) break;
       gl.deleteSync(f.done);
       const now = performance.now();
-      const ms = Math.max(0.1, now - Math.max(f.issued, this.finished));
+      const ms = Math.max(0.1, now - Math.max(f.began, this.finished));
       this.finished = now;
       this.frames.shift();
       if (!this.ext) this.regress(ms, f.work, f.painted ? 1 : 0);
