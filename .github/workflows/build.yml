@@ -164,6 +164,8 @@ jobs:
           workspaces: desktop
       - run: npm ci
       - run: npx tauri build --bundles appimage
+      # In the log, so that one can see which encoders are passed on to others, and under which licences.
+      - run: find desktop/target/release/bundle/appimage -name 'libgst*.so' -path '*gstreamer-1.0*' -printf '%f\n' -o \( -name 'libx26*' -o -name 'libavcodec*' -o -name 'libvpx*' \) -printf '%f\n' | sort
       - name: Start the AppImage
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
