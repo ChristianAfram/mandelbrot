@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::PathBuf;
-use std::sync::mpsc::{sync_channel, SyncSender};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::Mutex;
 use std::thread::{self, JoinHandle};
 
@@ -18,6 +18,27 @@ use tauri_plugin_dialog::DialogExt;
 
 /// Pieces waiting for the disk before the computation has to wait as well.
 const QUEUE: usize = 64;
+
+/// The path itself if nothing is there yet, otherwise "film (2).mp4" and so on.
+fn vacant(path: &Path) -> PathBuf {
+    let mut free = path.to_path_buf();
+    let mut n = 1;
+    while free.exists() {
+        n += 1;
+        let mut name = path.file_stem().unwrap_or_default().to_os_string();
+        name.push(format!(" ({n})"));
+        if let Some(extension) = path.extension() {
+            name.push(".");
+            name.push(extension);
+        }
+        free.set_file_name(name);
+    }
+    free
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+}
 
 struct Output {
     path: PathBuf,
@@ -48,14 +69,22 @@ impl Output {
         (self.path, self.part, result)
     }
 
+    /// Give the file its name. Should that belong to a file that cannot be replaced, for
+    /// example because it is being played, the next free one will do: what took hours to
+    /// compute is not thrown away for the sake of a name.
     fn finish(self) -> io::Result<PathBuf> {
         let (path, part, result) = self.close();
-        match result.and_then(|()| fs::rename(&part, &path)) {
-            Ok(()) => Ok(path),
-            Err(e) => {
-                let _ = fs::remove_file(part);
-                Err(e)
-            }
+        if let Err(e) = result {
+            let _ = fs::remove_file(part);
+            return Err(e);
+        }
+        if fs::rename(&part, &path).is_ok() {
+            return Ok(path);
+        }
+        let other = vacant(&path);
+        match fs::rename(&part, &other) {
+            Ok(()) => Ok(other),
+            Err(e) => Err(io::Error::new(e.kind(), format!("{e}. The file is complete, but still called {}", part.display()))),
         }
     }
 
@@ -78,6 +107,11 @@ pub struct Files(Mutex<Shelf>);
 impl Files {
     fn take(&self, id: u32) -> Result<Output, String> {
         self.0.lock().unwrap().open.remove(&id).ok_or_else(|| "this file is not open".to_string())
+    }
+
+    /// Whether something is being written.
+    pub fn busy(&self) -> bool {
+        !self.0.lock().unwrap().open.is_empty()
     }
 
     pub fn discard_all(&self) {
@@ -110,14 +144,15 @@ pub async fn save_as(app: AppHandle, window: WebviewWindow, files: State<'_, Fil
         let mut full = path.into_os_string();
         full.push(".");
         full.push(&extension);
-        path = full.into();
+        // The dialog has only asked about the name without the extension.
+        path = vacant(Path::new(&full));
     }
     files.create(path).map(Some)
 }
 
 impl Files {
     fn create(&self, path: PathBuf) -> Result<Saved, String> {
-        let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let name = name_of(&path);
         let output = Output::create(path).map_err(|e| e.to_string())?;
         let mut shelf = self.0.lock().unwrap();
         shelf.last += 1;
@@ -129,7 +164,7 @@ impl Files {
 
 /// Append a piece. The body is raw, the file is named in the header.
 #[tauri::command]
-pub fn write(request: Request, files: State<Files>) -> Result<(), String> {
+pub async fn write(request: Request<'_>, files: State<'_, Files>) -> Result<(), String> {
     let id = request.headers().get("file").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).ok_or("which file?")?;
     let piece = match request.body() {
         InvokeBody::Raw(bytes) => bytes.clone(),
@@ -139,7 +174,13 @@ pub fn write(request: Request, files: State<Files>) -> Result<(), String> {
         Some(o) => o.pieces.clone(),
         None => return Err("this file is not open".into()),
     };
-    if pieces.send(piece).is_ok() {
+    let sent = match pieces.try_send(piece) {
+        Ok(()) => true,
+        // The disk is slower than the computation, which waits for this answer.
+        Err(TrySendError::Full(piece)) => spawn_blocking(move || pieces.send(piece).is_ok()).await.unwrap_or(false),
+        Err(TrySendError::Disconnected(_)) => false,
+    };
+    if sent {
         return Ok(());
     }
     // The writer has given up, most likely for lack of space.
@@ -153,13 +194,14 @@ fn numbers(list: &serde_json::Value) -> Option<Vec<u8>> {
     list.as_array()?.iter().map(|v| v.as_u64().map(|v| v as u8)).collect()
 }
 
-/// The file is complete: give it its name.
+/// The file is complete. Returns the name that it got.
 #[tauri::command]
-pub async fn finish(files: State<'_, Files>, id: u32) -> Result<(), String> {
+pub async fn finish(files: State<'_, Files>, id: u32) -> Result<String, String> {
     let output = files.take(id)?;
     let path = spawn_blocking(move || output.finish()).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    let name = name_of(&path);
     files.0.lock().unwrap().done.insert(id, path);
-    Ok(())
+    Ok(name)
 }
 
 #[tauri::command]
@@ -204,13 +246,32 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_file_survives_a_name_that_is_taken() {
+        let dir = folder("taken");
+        // No file can replace a folder, just as none can replace a film that is being played on Windows.
+        let path = dir.join("film.mp4");
+        fs::create_dir(&path).unwrap();
+        fs::write(dir.join("film (2).mp4"), "another film").unwrap();
+        let o = Output::create(path.clone()).unwrap();
+        o.pieces.send(b"hours of work".to_vec()).unwrap();
+        let saved = o.finish().unwrap();
+        assert_eq!(name_of(&saved), "film (3).mp4");
+        assert_eq!(fs::read(saved).unwrap(), b"hours of work");
+        assert_eq!(fs::read(dir.join("film (2).mp4")).unwrap(), b"another film");
+        assert_eq!(vacant(&dir.join("poster.png")), dir.join("poster.png"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn nothing_is_left_of_a_discarded_file() {
         let dir = folder("discard");
         let files = Files::default();
         let saved = files.create(dir.join("poster.png")).unwrap();
         assert_eq!((saved.id, saved.name.as_str()), (1, "poster.png"));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert!(files.busy());
         files.discard_all();
+        assert!(!files.busy());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         assert!(files.take(1).is_err());
         fs::remove_dir_all(dir).unwrap();
