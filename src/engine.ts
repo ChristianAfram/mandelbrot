@@ -307,7 +307,7 @@ export class Engine {
 
     // Flights are fast: by the time they fall behind it is too late to slow down.
     const lag = camera.flight ? Math.max(pyramid.lag, pyramid.shortfall(soon)) : pyramid.lag;
-    const goal = pyramid.hole > 0.3 ? 0 : Math.min(1, Math.max(0, 1.35 - lag * 0.62));
+    const goal = pyramid.hole > 0.3 ? 0 : Math.min(1, Math.max(camera.flight?.urge ?? 0, 1.35 - lag * 0.62));
     this.pace += (goal - this.pace) * (1 - Math.exp(-dt / (goal < this.pace && camera.flight ? 0.12 : 0.35)));
   }
 

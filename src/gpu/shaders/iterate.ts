@@ -18,26 +18,27 @@ uniform ivec4 uB[${MAX_SLOTS}];
 uniform vec4 uC[${MAX_SLOTS}];
 uniform vec4 uD[${MAX_SLOTS}];
 uniform vec4 uE[${MAX_SLOTS}];
-uniform float uSpent[${MAX_SLOTS}];
+uniform vec2 uRun[${MAX_SLOTS}];
 uniform vec2 uAtlas;
 flat out vec4 vA;       /* δc of the slot's first pixel (mantissa), pixel size (mantissa), log2 max|δc| */
 flat out ivec4 vB;      /* exponent of δc, iteration limit (negative: first pass), slot origin */
 flat out float vInterior;
 flat out vec4 vC;       /* boundary of the main cardioid or period-2 disc: value, gradient, 1 if relevant */
-flat out vec4 vD;       /* its terms of second order; width of the area in use */
-flat out vec4 vE;       /* and of higher order; height of the area in use */
+flat out vec4 vD;       /* its terms of second order; width of the area to work on */
+flat out vec4 vE;       /* and of higher order; height of that area */
 flat out float vSpent;  /* steps taken so far */
 void main() {
+  vec2 run = uRun[gl_InstanceID];   /* those, and the first row of this pass */
   vA = uA[gl_InstanceID];
   vB = uB[gl_InstanceID];
   vC = uC[gl_InstanceID];
   vD = uD[gl_InstanceID];
   vE = uE[gl_InstanceID];
-  vSpent = uSpent[gl_InstanceID];
+  vSpent = run.x;
   /* Exterior orbits can shrink like n^-2 while passing a parabolic point. */
   vInterior = -(24.0 + 2.0 * log2(float(abs(vB.y)) + 1.0));
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vec2 p = (vec2(vB.zw) + corner * vec2(vD.w, vE.w)) / uAtlas;
+  vec2 p = (vec2(vB.zw) + vec2(0.0, run.y) + corner * vec2(vD.w, vE.w)) / uAtlas;
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
@@ -49,6 +50,9 @@ void main() {
  * method solves f^p(w) = w, and |λ| < 1 for the multiplier λ of that cycle proves
  * that the point belongs to the set. A hunt runs inside the ordinary loop, takes
  * its steps from the same budget, and leaves the state untouched if it fails.
+ *
+ * The verdict only counts at a cycle, not somewhere on the way to one: Newton's
+ * steps have to shrink rapidly, and λ must hardly change any more.
  */
 const IO = /* glsl */ `
 uniform usampler2D uS0;
@@ -63,6 +67,12 @@ vec2 correction(vec2 g, vec2 lam) {
 }
 /* Distance of |λ| from 1 that rounding cannot fake. */
 float margin(int p) { return 1e-4 + 3e-7 * float(p); }
+/* Newton's method has arrived: it got to w by the step \`from\`, the next would be \`to\`. */
+bool arrived(vec2 w, vec2 from, vec2 to, vec2 lam, vec2 last) {
+  float s = dot(from, from);
+  float slack = 1.0 - length(lam);
+  return 64.0 * dot(to, to) <= s && 4.0 * s <= dot(w, w) && distance(lam, last) < 0.2 * abs(slack);
+}
 #define HUNTS 3           /* per pass */
 #define NEWTON 14         /* most corrections per hunt */
 flat in vec4 vA;
@@ -138,7 +148,7 @@ void main() {
     float near = 1e-3;
     /* The hunt: period under test, iterations left in it, state to go back to. */
     int period = 0, left = 0, tries = 0;
-    vec2 start = vec2(0.0), last = vec2(0.0), keepZ = vec2(0.0), keepD = vec2(0.0);
+    vec2 start = vec2(0.0), step = vec2(0.0), last = vec2(0.0), keepZ = vec2(0.0), keepD = vec2(0.0);
     /* Steps to be taken one at a time; the very first has no multiplier yet. */
     int careful = n == 0 ? 1 : 0;
 
@@ -202,7 +212,8 @@ void main() {
         z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
         if (--left > 0) continue;
         float slack = 1.0 - length(D);
-        bool settled = tries > 0 && distance(D, last) < 0.2 * abs(slack);
+        vec2 next = correction(z - start, D);
+        bool settled = tries > 0 && arrived(start, step, next, D, last);
         if (settled && slack > margin(period)) { status = INTERIOR; break; }
         if (settled || tries >= NEWTON || !(dot(D, D) <= 4.0) || !(dot(z, z) <= 16.0)) {
           /* A repelling cycle or none at all. */
@@ -214,7 +225,8 @@ void main() {
         } else {
           tries++;
           last = D;
-          z = start += correction(z - start, D);
+          step = next;
+          z = start += step;
           D = vec2(1.0, 0.0);
           left = period;
         }
@@ -334,7 +346,7 @@ void main() {
   float best = 0.0, near = 0.05;
   int anchorE = 0, anchorN = 0, anchorI = 0, window = max(64, n >> 2) / 2, renew = n, hunts = HUNTS;
   int period = 0, tries = 0, stop = 0;
-  vec2 start = vec2(0.0), last = vec2(0.0), keepW = vec2(0.0), keepD = vec2(0.0);
+  vec2 start = vec2(0.0), step = vec2(0.0), last = vec2(0.0), keepW = vec2(0.0), keepD = vec2(0.0);
   int startE = 0, keepE = 0, keepN = 0, keepM = 0;
   float keepL = 0.0, dpx = px;
   /* |z|² below which a look at the anchor is due; steps to be taken one at a time. */
@@ -500,7 +512,8 @@ void main() {
       bool sane = dot(miss, miss) <= 16.0 && dot(lam, lam) <= 4.0;
 #endif
       float slack = 1.0 - length(lam);
-      bool settled = sane && left <= 0 && tries > 0 && distance(lam, last) < 0.2 * abs(slack);
+      vec2 next = correction(miss, lam);
+      bool settled = sane && left <= 0 && tries > 0 && arrived(start, step, next, lam, last);
       if (settled && slack > margin(period)) { status = INTERIOR; break; }
       if (settled || !sane || left > 0 || tries >= NEWTON) {
         /* A repelling cycle is no use, now or later; anything else may have come too early. */
@@ -515,7 +528,8 @@ void main() {
       } else {
         tries++;
         last = lam;
-        w = start += correction(miss, lam);
+        step = next;
+        w = start += step;
         D = vec2(1.0, 0.0);
 #if EXTENDED
         e = startE;
