@@ -11,6 +11,10 @@ class SimulatedGpu {
   /** ms per million units of work, ms per picture. */
   perMillion = 1;
   perPicture = 2;
+  /** ms it takes to start a pass, however little there is to do. */
+  perPass = 0;
+  /** Steps in which the timers count, ms. Infinite: they always say zero. */
+  tick = 1e-6;
   private busyUntil = 0;
   private pending = 0;
   private query: { ms: number } | null = null;
@@ -41,7 +45,8 @@ class SimulatedGpu {
         this.query = null;
       },
       getParameter: () => false,
-      getQueryParameter: (q: { ms: number; at: number }, what: number) => (what === 10 ? performance.now() >= q.at : q.ms * 1e6),
+      getQueryParameter: (q: { ms: number; at: number }, what: number) =>
+        (what === 10 ? performance.now() >= q.at : this.tick === Infinity ? 0 : Math.floor(q.ms / this.tick) * this.tick * 1e6),
     } as unknown as GL;
   }
 
@@ -51,16 +56,18 @@ class SimulatedGpu {
   }
 }
 
+/** Work comes in whole passes, and some frames have less to do. */
+const usual = (k: number): number => (k % 5 === 0 ? 0.3 : 1);
+
 /** Run frames at 60 Hz; the governor decides how much work each one does. */
-function run(gpu: SimulatedGpu, g: Governor, frames: number, each?: (ms: number) => void): void {
+function run(gpu: SimulatedGpu, g: Governor, frames: number, each?: (ms: number) => void, share = usual): void {
   for (let k = 0; k < frames; k++) {
     g.tick(performance.now());
     g.plan(true);
-    // Work comes in whole passes, and some frames have less to do.
-    const work = Math.floor(g.budget * (k % 5 === 0 ? 0.3 : 1));
-    let ms = (work / 1e6) * gpu.perMillion;
+    const work = Math.floor(g.budget * share(k));
+    let ms = (work / 1e6) * gpu.perMillion + gpu.perPass;
     g.iterate(() => {
-      gpu.spend((work / 1e6) * gpu.perMillion);
+      gpu.spend(ms);
       return work;
     });
     const painted = k % 4 !== 3;
@@ -116,6 +123,50 @@ describe.each([['timer queries', true], ['fences alone', false]] as const)('fram
     expect(g.budget).toBeGreaterThan(before * 0.6);
   });
 
+  it('puts a fast card to work, even if its timers are coarse and passes cost something to start', () => {
+    const gpu = new SimulatedGpu(timers);
+    gpu.perMillion = 0.002;
+    gpu.perPicture = 0.5;
+    gpu.perPass = 0.05;
+    gpu.tick = 0.1;
+    const g = new Governor(gpu.gl);
+    // The first portion is over before the timers have moved at all.
+    expect((g.budget / 1e6) * gpu.perMillion).toBeLessThan(gpu.tick);
+    run(gpu, g, 120);
+    const spent: number[] = [];
+    run(gpu, g, 200, (ms) => spent.push(ms));
+    spent.sort((a, b) => a - b);
+    expect(spent.at(-1)!).toBeLessThan(1000 / 60);
+    if (timers) expect(spent[Math.floor(spent.length * 0.6)]!).toBeGreaterThan(1000 / 60 * 0.4);
+  });
+
+  it('is not misled by frames with next to nothing to do', () => {
+    const gpu = new SimulatedGpu(timers);
+    gpu.perPass = 0.05;
+    const g = new Governor(gpu.gl);
+    run(gpu, g, 400);
+    const before = g.budget;
+    run(gpu, g, 60, undefined, () => 0.0005);
+    expect(g.budget).toBeGreaterThan(before / 2);
+  });
+
+  it('starts with care after a rest, in which a card slows down', () => {
+    const gpu = new SimulatedGpu(timers);
+    const g = new Governor(gpu.gl);
+    run(gpu, g, 400);
+    const before = g.budget;
+    vi.advanceTimersByTime(5000);
+    g.plan(true);
+    expect(g.budget).toBeLessThan(before / 2);
+    // Waiting for longer does not take away any more.
+    run(gpu, g, 1, undefined, () => 0);
+    vi.advanceTimersByTime(5000);
+    g.plan(true);
+    expect(g.budget).toBeGreaterThan(before / 4);
+    run(gpu, g, 30);
+    expect(g.budget).toBeGreaterThan(before * 0.7);
+  });
+
   it('keeps making progress on hardware that is too slow for a fluid picture', () => {
     const gpu = new SimulatedGpu(timers);
     gpu.perPicture = 40;
@@ -124,5 +175,26 @@ describe.each([['timer queries', true], ['fences alone', false]] as const)('fram
     let total = 0;
     run(gpu, g, 300, () => (total += g.budget));
     expect(total / 300).toBeGreaterThanOrEqual(4e5);
+  });
+});
+
+describe('timers that never report anything but zero', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('cannot bring the machine to its knees', () => {
+    const gpu = new SimulatedGpu(true);
+    gpu.tick = Infinity;
+    const g = new Governor(gpu.gl);
+    const spent: number[] = [];
+    run(gpu, g, 600, (ms) => spent.push(ms));
+    // Unfinished frames pile up, and that alone is reason enough to hold back.
+    expect(Math.max(...spent)).toBeLessThan(150);
   });
 });

@@ -26,6 +26,16 @@ const enum Kind {
   Draw,
 }
 
+/** Timers count in steps. What takes less than one of them reads as zero, but is not free. */
+const TICK = 0.02;
+/** A pass this short, ms, is over before it has really begun. */
+const BRIEF = 0.25;
+/** Least and largest budget. The largest is out of reach for today's hardware within a frame. */
+const LEAST = 4e5;
+const MOST = 2e10;
+/** After a rest this long, ms, a card may have slowed its clock down. */
+const REST = 1000;
+
 export class Governor {
   /** Weighted pixel·steps the next frame may spend. */
   budget = 4e6;
@@ -37,6 +47,8 @@ export class Governor {
 
   /** Milliseconds per unit of work. */
   private unit = 0;
+  /** When work was last handed out; infinite while a rest has been taken into account. */
+  private worked = Infinity;
   private readonly frames: Frame[] = [];
   private finished = 0;
   private timer = 0;
@@ -85,6 +97,7 @@ export class Governor {
     this.begin();
     const work = fn();
     this.end(Kind.Iterate, work);
+    if (work > 0) this.worked = performance.now();
     return work;
   }
 
@@ -144,19 +157,22 @@ export class Governor {
     while (this.queries.length > 0) {
       const { query, kind, work } = this.queries[0]!;
       if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
-      const ms = (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6;
+      const ms = Math.max(TICK, (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6);
       this.queries.shift();
       this.spare.push(query);
       if (disjoint) continue;
       if (kind === Kind.Draw) this.drawMs += (ms - this.drawMs) * 0.12;
-      else if (work > 0) this.learn(ms / work, ms);
+      else if (work > 0) this.learn(work, ms);
     }
   }
 
-  private learn(unit: number, ms: number): void {
+  private learn(work: number, ms: number): void {
+    this.iterMs += (ms - this.iterMs) * 0.15;
+    // A pass with next to nothing to do shows what it costs to start one, not what work costs.
+    if (ms < BRIEF && work < this.budget / 20) return;
+    const unit = ms / work;
     // React at once when work gets dearer, relax slowly when it gets cheaper.
     this.unit = this.unit === 0 ? unit : this.unit + (unit - this.unit) * (unit > this.unit ? 0.4 : 0.15);
-    this.iterMs += (ms - this.iterMs) * 0.15;
   }
 
   private regress(ms: number, work: number, painted: number): void {
@@ -179,7 +195,7 @@ export class Governor {
     if (unit < 0) (unit = 0), (draw = v / d);
     if (draw < 0) (draw = 0), (unit = u / a);
     if (this.pp > 0.5) this.drawMs = draw;
-    if (work > 0) this.learn(Math.max(unit, 1e-3) / 1e6, unit * w);
+    if (work > 0) this.learn(work, Math.max(unit, 1e-3) * w);
   }
 
   /** The context is gone, and all fences and queries with it. */
@@ -207,8 +223,12 @@ export class Governor {
 
   /** Set the next budget so that it takes about `allow` milliseconds. */
   grant(allow: number): void {
+    if (performance.now() - this.worked > REST) {
+      this.budget /= 4;
+      this.worked = Infinity;
+    }
     const wanted = this.unit > 0 ? allow / this.unit : this.budget;
-    this.budget = Math.min(6e8, Math.max(4e5, Math.min(wanted, this.budget * 1.35)));
-    if (this.frames.length > 2) this.budget = Math.max(4e5, this.budget * 0.5);
+    this.budget = Math.min(MOST, Math.max(LEAST, Math.min(wanted, this.budget * 1.35)));
+    if (this.frames.length > 2) this.budget = Math.max(LEAST, this.budget * 0.5);
   }
 }
