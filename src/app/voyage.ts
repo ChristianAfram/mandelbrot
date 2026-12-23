@@ -18,6 +18,8 @@ export type Stage = 'idle' | 'flying' | 'preparing' | 'entering';
 export interface Entry {
   spot: Spot;
   at: Date;
+  /** Small picture as a data URL, once the camera has been there. */
+  picture: string | null;
 }
 
 /** Longest continuous flight, octaves of perceived motion. */
@@ -71,6 +73,11 @@ export class Voyage {
     return Math.abs(x) < camera.w * 0.4 && Math.abs(y) < camera.h * 0.4;
   }
 
+  /** The camera is at an entry of the log right now. */
+  attends(e: Entry): boolean {
+    return this.stage === 'idle' && this.near(e.spot, 1);
+  }
+
   /** Enter the current view in the log, unless it is there already. */
   note(name?: string): void {
     const entry = this.log[this.cursor];
@@ -80,7 +87,7 @@ export class Voyage {
 
   private append(spot: Spot): void {
     this.log.length = this.cursor + 1;
-    this.log.push({ spot, at: new Date() });
+    this.log.push({ spot, at: new Date(), picture: null });
     if (this.log.length > LOG_LIMIT) this.log.shift();
     this.cursor = this.log.length - 1;
     this.onChange?.();

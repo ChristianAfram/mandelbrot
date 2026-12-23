@@ -426,6 +426,22 @@ export class Engine {
     };
   }
 
+  /** A small copy of the current picture, as a data URL. */
+  snapshot(w: number, h: number): string {
+    this.paint(performance.now(), this.renderView(this.camera.view), true);
+    const copy = document.createElement('canvas');
+    copy.width = w;
+    copy.height = h;
+    const ctx = copy.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    // Fill the frame, cropping whatever sticks out.
+    const { width, height } = this.canvas;
+    const k = Math.min(width / w, height / h);
+    ctx.drawImage(this.canvas, (width - w * k) / 2, (height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    this.touch();
+    return copy.toDataURL('image/webp', 0.82);
+  }
+
   /** Read random samples of the finished picture back from the GPU. */
   probe(count: number): Probe[] {
     const { gl, pyramid, iterator } = this;

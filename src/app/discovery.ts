@@ -64,6 +64,13 @@ export class Discovery {
     return offer;
   }
 
+  /** Take a particular destination out of stock. */
+  drop(offer: Offer): void {
+    const i = this.offers.indexOf(offer);
+    if (i >= 0) this.offers.splice(i, 1);
+    this.onOffers?.();
+  }
+
   /** Look for sights once the view has come to rest. */
   watch(now: number, resting: boolean): void {
     if (!resting) {

@@ -131,7 +131,7 @@ export class Pyramid {
   readonly paintList: DrawTile[] = [];
   detail: Detail = { floor: 0.71, ceiling: 2.9 };
   /** Mean number of levels by which the view lags behind the target sharpness. */
-  lag = 0;
+  lag = 8;
   /** Share of the view for which there is nothing at all to show. */
   hole = 1;
   /** Something is still fading in. */
@@ -142,6 +142,8 @@ export class Pyramid {
   starved: { center: CPoint; level: number } | null = null;
   /** Everything wanted for the resting view is finished. */
   settled = false;
+  /** Share of the tiles wanted right now that are finished. */
+  progress = 0;
   /** Tiles finished since the start, for statistics. */
   finished = 0;
 
@@ -278,6 +280,7 @@ export class Pyramid {
 
     const open = this.wanted.filter((t) => !t.final).sort((a, b) => a.priority - b.priority);
     this.settled = open.length === 0;
+    this.progress = 1 - open.length / Math.max(1, this.wanted.length);
 
     // Drop work nobody waits for any more, unless it is nearly done and visible.
     for (const unit of this.iterator.units) {

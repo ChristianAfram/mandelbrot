@@ -131,7 +131,7 @@ export function choose(path: readonly Leg[], random: () => number): Onward {
 }
 
 /** Look for the dominant minibrot in a disc. */
-export function* sight(orbit: ReferenceOrbit, at: Offset, radiusLog2: number, maxPeriod: number, tries = 1): Task<Sighting | null> {
+export function* sight(orbit: ReferenceOrbit, at: Offset, radiusLog2: number, maxPeriod: number, tries = 3): Task<Sighting | null> {
   let period = 0;
   for (let k = 0; k < tries; k++) {
     // To first order there can be a nucleus where there is none, above all next to a copy of the set.
@@ -139,8 +139,8 @@ export function* sight(orbit: ReferenceOrbit, at: Offset, radiusLog2: number, ma
     if (period === 0) return null;
     const c = yield* polish(orbit, at, period, radiusLog2 + 0.6);
     if (!c) continue;
-    const { sizeLog2, angle } = yield* measure(orbit, c, period);
-    if (Number.isFinite(sizeLog2)) return { period, at: c, sizeLog2, angle };
+    const { sizeLog2, angle, copy } = yield* measure(orbit, c, period);
+    if (copy && Number.isFinite(sizeLog2)) return { period, at: c, sizeLog2, angle };
   }
   return null;
 }

@@ -16,6 +16,8 @@ export interface Palette {
   name: string;
   /** One line, shown in the palette picker. */
   note: string;
+  /** For the interface: readable on black. */
+  accent: string;
   gas: readonly PaletteKey[];
   filament: readonly PaletteKey[];
   /** Palette turns per e-fold of iteration count. */
@@ -28,56 +30,56 @@ export interface Palette {
 
 export const PALETTES: readonly Palette[] = [
   {
-    id: 'observatory', name: 'Observatory', note: 'Electric blue space, golden filaments',
+    id: 'observatory', name: 'Observatory', note: 'Electric blue space, golden filaments', accent: '#ffcb74',
     cycles: 0.36, glow: 0.5, relief: 0.6,
     gas: [[0, '#010208'], [0.1, '#04103c'], [0.2, '#0a3fc4'], [0.27, '#1c9be6'], [0.33, '#0b3f6e'], [0.41, '#0a1130'],
       [0.5, '#5a3410'], [0.57, '#e0a03c'], [0.63, '#7a2c1c'], [0.71, '#2a0a2c'], [0.8, '#7a1f96'], [0.87, '#3a1c8a'], [0.94, '#0c0a30']],
     filament: [[0, '#2a5cff'], [0.18, '#3aa8ff'], [0.32, '#8fe8ff'], [0.46, '#ffe2a0'], [0.6, '#ff9a4a'], [0.74, '#ff4fa0'], [0.88, '#9a5cff']],
   },
   {
-    id: 'nebula', name: 'Nebula', note: 'Violet and magenta gas, icy light',
+    id: 'nebula', name: 'Nebula', note: 'Violet and magenta gas, icy light', accent: '#e3a8ff',
     cycles: 0.36, glow: 0.5, relief: 0.6,
     gas: [[0, '#030108'], [0.1, '#1a0540'], [0.21, '#5a18b8'], [0.29, '#c63ad0'], [0.35, '#5a1560'], [0.43, '#160a2c'],
       [0.53, '#0c3f5e'], [0.6, '#3cc4d8'], [0.66, '#14506e'], [0.74, '#10102e'], [0.83, '#8a2350'], [0.89, '#4a1244'], [0.95, '#0e0620']],
     filament: [[0, '#7a4cff'], [0.18, '#c264ff'], [0.32, '#ff9ae0'], [0.46, '#ffe0ea'], [0.6, '#9af0ff'], [0.74, '#4ab4ff'], [0.88, '#ff6a9c']],
   },
   {
-    id: 'abyss', name: 'Abyss', note: 'Bioluminescence in deep water',
+    id: 'abyss', name: 'Abyss', note: 'Bioluminescence in deep water', accent: '#74e6cf',
     cycles: 0.36, glow: 0.5, relief: 0.6,
     gas: [[0, '#000406'], [0.11, '#02202e'], [0.22, '#046a78'], [0.29, '#1fd0b4'], [0.35, '#0a4a58'], [0.44, '#031420'],
       [0.54, '#0a2c74'], [0.61, '#3a86ea'], [0.67, '#142e78'], [0.76, '#050a24'], [0.85, '#1c5a50'], [0.92, '#04181e']],
     filament: [[0, '#0a9ec0'], [0.18, '#2ae0c8'], [0.32, '#b4ffd8'], [0.46, '#f6ffc8'], [0.6, '#7ad8ff'], [0.74, '#5a8cff'], [0.88, '#3ad0d8']],
   },
   {
-    id: 'event-horizon', name: 'Event Horizon', note: 'Accretion fire around cold steel',
+    id: 'event-horizon', name: 'Event Horizon', note: 'Accretion fire around cold steel', accent: '#ffae62',
     cycles: 0.36, glow: 0.5, relief: 0.6,
     gas: [[0, '#040101'], [0.11, '#2c0604'], [0.21, '#a82408'], [0.28, '#ff8a20'], [0.34, '#8a2a0a'], [0.43, '#1a0606'],
       [0.54, '#1a2c50'], [0.61, '#7aa8e0'], [0.67, '#243a66'], [0.76, '#0c0a18'], [0.85, '#6a1410'], [0.92, '#1c0504']],
     filament: [[0, '#ff3a10'], [0.18, '#ff8a2a'], [0.32, '#ffd88a'], [0.46, '#fff6e4'], [0.6, '#b8d8ff'], [0.74, '#ff9a5a'], [0.88, '#ff5a30']],
   },
   {
-    id: 'gilded', name: 'Gilded', note: 'Gold leaf on black lacquer',
+    id: 'gilded', name: 'Gilded', note: 'Gold leaf on black lacquer', accent: '#efc168',
     cycles: 0.36, glow: 0.42, relief: 0.85,
     gas: [[0, '#030201'], [0.12, '#1c1006'], [0.23, '#7a4a16'], [0.3, '#e8b456'], [0.36, '#6e4416'], [0.45, '#120c08'],
       [0.55, '#2c3038'], [0.62, '#8a909a'], [0.68, '#2c2e34'], [0.77, '#0a0806'], [0.86, '#4a2a12'], [0.93, '#120a05']],
     filament: [[0, '#b87a2a'], [0.25, '#f0c060'], [0.45, '#fff0c8'], [0.65, '#e8e4da'], [0.85, '#d89a4a']],
   },
   {
-    id: 'aurora', name: 'Aurora', note: 'Polar green and violet over ice',
+    id: 'aurora', name: 'Aurora', note: 'Polar green and violet over ice', accent: '#8cf0b4',
     cycles: 0.36, glow: 0.46, relief: 0.6,
     gas: [[0, '#010407'], [0.11, '#052030'], [0.21, '#0a7a5e'], [0.28, '#5af0a0'], [0.34, '#0e5a56'], [0.43, '#060f26'],
       [0.53, '#3a1a80'], [0.6, '#b06af0'], [0.66, '#3c1c78'], [0.75, '#080a20'], [0.84, '#0e4a74'], [0.92, '#04121e']],
     filament: [[0, '#10c8a0'], [0.18, '#6affa0'], [0.32, '#e0ffd0'], [0.46, '#d8f0ff'], [0.6, '#d0a8ff'], [0.74, '#a070ff'], [0.88, '#40b0e0']],
   },
   {
-    id: 'spectrograph', name: 'Spectrograph', note: 'The whole spectrum, fast bands',
+    id: 'spectrograph', name: 'Spectrograph', note: 'The whole spectrum, fast bands', accent: '#ffe07a',
     cycles: 0.5, glow: 0.42, relief: 0.7,
     gas: [[0, '#02020a'], [0.08, '#0a1260'], [0.16, '#1454e0'], [0.22, '#20c4e0'], [0.28, '#0a4a5a'], [0.35, '#0a1810'], [0.42, '#5a7a10'],
       [0.48, '#f0d040'], [0.54, '#a04010'], [0.61, '#280a14'], [0.69, '#c01860'], [0.76, '#6a1480'], [0.83, '#160a30'], [0.9, '#3030a0'], [0.96, '#0a0a30']],
     filament: [[0, '#4a7aff'], [0.16, '#40d8ff'], [0.3, '#b0ffc0'], [0.44, '#fff0a0'], [0.58, '#ff9040'], [0.72, '#ff4a8a'], [0.86, '#b060ff']],
   },
   {
-    id: 'silver', name: 'Silver Gelatin', note: 'Monochrome, like an old glass plate',
+    id: 'silver', name: 'Silver Gelatin', note: 'Monochrome, like an old glass plate', accent: '#e6ebf2',
     cycles: 0.36, glow: 0.4, relief: 0.85,
     gas: [[0, '#020203'], [0.12, '#101216'], [0.23, '#4c525c'], [0.3, '#c8ccd2'], [0.36, '#4a4e56'], [0.45, '#0c0d10'],
       [0.55, '#3a3632'], [0.62, '#b8b0a4'], [0.68, '#3a3632'], [0.77, '#08080a'], [0.88, '#24282e']],

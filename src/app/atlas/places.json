@@ -1,0 +1,51 @@
+[
+ {
+  "name": "Seahorse Valley",
+  "at": {
+   "re": "-b9qlyupj0d2p90qlwakj29lzv",
+   "im": "1zxbek0wrjfmx615njci22nld",
+   "prec": 128
+  },
+  "r": -8.210896782498619,
+  "roll": 0
+ },
+ {
+  "name": "Seahorse Valley",
+  "at": {
+   "re": "-9dgf79ssyay4tvmvb99wo0w5hbu1p7sq4ndfnadyp1aplylxtymjmmy3",
+   "im": "-1f54lmxj25l7t8zq7xxqg2csfb26b12n3dygry2ezdqy4k2vae8a1u46",
+   "prec": 288
+  },
+  "r": -103.91,
+  "roll": -0.52,
+  "guide": {
+   "period": 793
+  }
+ },
+ {
+  "name": "Double Scepter",
+  "at": {
+   "re": "-4scgf3db20ygx8sv9zag9ogx5ggz5d7vovo75xu8atqno8fh1jru5k4yb42cpjspjeic",
+   "im": "-14zij1m8hrbwjowbawimysx8xpre7ox9k5w4tqsnfyl6jtegahor4idieg8nszzzkl2bm",
+   "prec": 352
+  },
+  "r": -168.65,
+  "roll": -0.5,
+  "guide": {
+   "period": 3383
+  }
+ },
+ {
+  "name": "Seahorse Valley",
+  "at": {
+   "re": "-39y617i3jbrgggbrtxvxn45thvviphr9u4yt8cbtqba1jref89c0jmqgyhh3aqkljkkwzws50r0j0tzlxnmh9qi90ugjoyuqrujd8qfg5i2c86nf",
+   "im": "hj0f4433q6s3n8yxj06d1f74thzoc3jel3kd07418fxrobkgys1w5gu7tjf7ksfqdyr4pupr3xuo9uzcvhmxgwx0stp8wrcxd4utsgp49gkez1p",
+   "prec": 576
+  },
+  "r": -342.41,
+  "roll": -0.59,
+  "guide": {
+   "period": 20758
+  }
+ }
+]
