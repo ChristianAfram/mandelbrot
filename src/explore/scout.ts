@@ -187,10 +187,11 @@ export function* lowestPeriod(orbit: ReferenceOrbit, c: Offset, radiusLog2: numb
     if ((n & 2047) === 0 && slice.expired()) yield;
     w.step();
     const z2 = w.zx * w.zx + w.zy * w.zy;
+    // Beyond escape the Newton step shrinks as well, but leads nowhere.
+    if (z2 > 1e6 && w.escaped) return 0;
     const k = 2 * (w.D.e + radiusLog2 - w.ze);
     const d2 = w.D.x * w.D.x + w.D.y * w.D.y;
     if (n > after && (k > 900 || z2 < d2 * rel(k))) return n;
-    if (z2 > 1e6 && w.escaped) return 0;
   }
   return 0;
 }
