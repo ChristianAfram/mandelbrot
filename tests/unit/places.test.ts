@@ -56,6 +56,16 @@ describe('writing places down', () => {
     for (const text of ['', 'hello', '0.5', '7 8', '-0.75 abc', '1e400 0']) expect(parseLocation(text), text).toBeNull();
   });
 
+  it('is not kept busy by absurd exponents', () => {
+    const start = performance.now();
+    expect(parseLocation('1e-100000000 -3.5e-99999999999999999999 1e9 roll 1e999')).toMatchObject({ center: { re: 0n, im: 0n }, roll: 0 });
+    expect(parseLocation('0e100000000 0.25')!.center.re).toBe(0n);
+    expect(parseLocation('1e100000000 0')).toBeNull();
+    // Many digits, on the other hand, are nothing unusual.
+    expect(parseLocation(`-0.75 0.${'0'.repeat(400)}1e401 1e500`)!.center.im).toBe(1n << BigInt(parseLocation('0 0 1e500')!.center.prec));
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
   it('knows the parts of the set', () => {
     expect(regionOf(cpoint(-0.62, 0, 128), 0.4)).toBe('The Mandelbrot set');
     expect(regionOf(cpoint(-0.7453, -0.1127, 128), -20)).toBe('Seahorse Valley');

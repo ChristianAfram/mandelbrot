@@ -23,6 +23,10 @@ const MAX_SAMPLES = 8192;
 /** Quantiles: three of the escape counts, one of the distances. */
 type Statistics = readonly [low: number, middle: number, high: number, near: number];
 
+const alike = (a: View, b: View): boolean =>
+  a.scale === b.scale && a.roll === b.roll && a.w === b.w && a.h === b.h
+  && a.center.prec === b.center.prec && a.center.re === b.center.re && a.center.im === b.center.im;
+
 export class Exposure {
   base = 3;
   spread = 6;
@@ -36,6 +40,9 @@ export class Exposure {
   private readonly values = new Float64Array(MAX_SAMPLES);
   private readonly distances = new Float64Array(MAX_SAMPLES);
   private known = false;
+  /** The view that the goals belong to, and how many times too large its patches were. */
+  private view: View | null = null;
+  private excess = Infinity;
 
   private collect(pyramid: Pyramid, view: View, merge: number): Statistics | null {
     let n = 0;
@@ -62,12 +69,17 @@ export class Exposure {
     if (grain === 0) return;
     // The wanted size lies between two that can be had.
     const wanted = PATCH * Math.min(view.w / HOME.width, view.h / HOME.height);
+    // What finer data has shown stays valid for as long as the view does.
+    const excess = Math.max(1, grain / wanted);
+    if (this.known && excess > this.excess && this.view && alike(view, this.view)) return;
     const octaves = Math.min(Math.log2(CELLS), Math.max(0, Math.log2(wanted / grain)));
     const below = Math.floor(octaves);
     const t = octaves - below;
     const a = this.collect(pyramid, view, 2 ** below);
     const b = t > 0 ? this.collect(pyramid, view, 2 ** (below + 1)) ?? a : a;
     if (!a || !b) return;
+    this.view = view;
+    this.excess = excess;
     const [low, middle, high, near] = a.map((v, i) => v + (b[i]! - v) * t) as unknown as Statistics;
     // Between the bulk of the picture and its busy part.
     const spread = Math.max(4.5, 0.75 * (middle - low) + 0.16 * (high - low));
@@ -102,8 +114,13 @@ export class Exposure {
 
   /** Returns a function that brings the present state back. */
   keep(): () => void {
-    const { base, spread, density, solid, goalBase, goalSpread, goalDensity, known } = this;
-    return () => Object.assign(this, { base, spread, density, solid, goalBase, goalSpread, goalDensity, known });
+    const { base, spread, density, solid, goalBase, goalSpread, goalDensity, known, view, excess } = this;
+    return () => Object.assign(this, { base, spread, density, solid, goalBase, goalSpread, goalDensity, known, view, excess });
+  }
+
+  /** Whether the goals rest on patches of the right size, not on a first rough picture. */
+  get sure(): boolean {
+    return this.known && this.excess === 1;
   }
 
   /** The next measurement takes effect at once. */

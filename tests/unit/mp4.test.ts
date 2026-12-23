@@ -149,6 +149,17 @@ describe('Mp4Writer', () => {
     for (const count of [0, 1, 31]) expect(samples(await mux(plain, made(count)))).toHaveLength(count);
   });
 
+  it('copes with hours of reordered pictures', async () => {
+    // Decoded in the order 0 2 1 4 3 and so on, so that no two neighbours share an offset.
+    const count = 200_000;
+    const parts: Uint8Array[] = [];
+    const writer = new Mp4Writer((bytes) => void parts.push(bytes));
+    await writer.begin(plain);
+    for (let i = 0; i < count; i++) void writer.add({ data: noise(1, i), key: i === 0, frame: i === 0 ? 0 : i % 2 ? i + 1 : i - 1 });
+    await writer.finish();
+    expect(find(parse(Buffer.concat(parts)), 'ctts')!.body.readUInt32BE(4)).toBe(count);
+  });
+
   it('copies what it is given and writes in order without being waited for', async () => {
     const parts: Uint8Array[] = [];
     const writer = new Mp4Writer(async (bytes) => {

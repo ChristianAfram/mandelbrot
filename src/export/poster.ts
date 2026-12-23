@@ -72,6 +72,7 @@ export async function printPoster(engine: Engine, place: Place, w: number, h: nu
         stage.draw(view, { fbo: target.fbo, w: parts.w, h: parts.h }, { w, h, x, y, glow });
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
         gl.readPixels(0, 0, parts.w, parts.h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        stage.check();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         // The GPU counts rows from the bottom.
         const width = Math.min(parts.w, w - x);
@@ -86,7 +87,7 @@ export async function printPoster(engine: Engine, place: Place, w: number, h: nu
     await png.finish();
     return true;
   } finally {
-    if (!engine.lost) {
+    if (stage.intact) {
       deleteTarget(gl, glow);
       deleteTarget(gl, target);
     }

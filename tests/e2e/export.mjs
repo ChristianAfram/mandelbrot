@@ -151,6 +151,33 @@ const dropped = await make('picture', { shape: 'tall', size: 3840 }, async () =>
 });
 check('a picture can be abandoned', dropped.state === 'discarded', dropped.message ?? '');
 
+// Not even at the last moment is a file kept that is not wanted any more.
+const late = await make('picture', { shape: 'square', size: 320 }, async () => {
+  await page.evaluate(() => {
+    const { studio } = window.__app;
+    const tell = studio.onChange;
+    studio.onChange = () => {
+      if (studio.job?.closing) studio.stop(false);
+      if (!studio.job) studio.onChange = tell;
+      tell();
+    };
+  });
+});
+check('nor is it kept if it was abandoned just before the end', late.state === 'discarded', late.message ?? '');
+
+// The graphics driver may be reset in the middle, and be back at once.
+const reset = await make('film', { shape: 'square', size: 320, fps: 30, speed: 1, direction: 'out' }, async () => {
+  await page.waitForFunction(() => window.__app.studio.job?.done > 5, null, { timeout: 300_000 });
+  await page.evaluate(async () => {
+    const lose = window.__engine.gl.getExtension('WEBGL_lose_context');
+    lose.loseContext();
+    await new Promise((r) => setTimeout(r, 0));
+    lose.restoreContext();
+  });
+});
+check('a film with a hole in it is not called complete', reset.state === 'failed' && /reset/.test(reset.message), `${reset.state}, ${reset.message}`);
+check('the screen has its engine back', await page.evaluate(() => !window.__engine.claimed && !window.__engine.lost && window.__app.studio.job === null));
+
 await settle(page, 300);
 const after = await page.evaluate(() => window.__app.location);
 check('the view is where it was', before === after);

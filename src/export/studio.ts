@@ -108,6 +108,8 @@ export class Studio {
   /** Must be called from a click. Resolves to null if the user changed their mind about where to save. */
   async picture(settings: PictureSettings): Promise<Outcome | null> {
     const { app } = this;
+    // What is on the screen at the click is what gets saved.
+    app.hold();
     const { place } = app.engine.camera;
     const size = this.measure(settings);
     const note = app.location;
@@ -124,6 +126,7 @@ export class Studio {
   /** See `picture`. */
   async film(settings: FilmSettings): Promise<Outcome | null> {
     const { app } = this;
+    app.hold();
     const { place } = app.engine.camera;
     const { fps, speed } = settings;
     const { w, h } = this.measure(settings);
@@ -146,6 +149,10 @@ export class Studio {
     this.order = keep && this.job.kind === 'film' ? 'keep' : 'drop';
   }
 
+  private get dropped(): boolean {
+    return this.order === 'drop';
+  }
+
   private async run(kind: Job['kind'], sink: Sink, total: number, make: () => Promise<boolean>): Promise<Outcome> {
     this.order = 'go';
     this.marks = [{ t: performance.now(), done: 0 }];
@@ -159,6 +166,11 @@ export class Studio {
         return { state: 'discarded' };
       }
       this.close();
+      // Minds can still be changed while the last bytes are on their way.
+      if (this.dropped) {
+        await sink.discard();
+        return { state: 'discarded' };
+      }
       await sink.finish();
       const { name, reveal, url } = sink;
       return url === undefined ? { state: 'saved', name, reveal } : { state: 'ready', name, kind, url };

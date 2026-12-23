@@ -132,7 +132,8 @@ export function parseLocation(text: string): Location | null {
     const center = { re: parseBig(read(a), prec), im: parseBig(read(b), prec), prec };
     const size = Math.max(Math.abs(bigToNumber(center.re, prec)), Math.abs(bigToNumber(center.im, prec)));
     if (!(size <= 4)) return null;
-    return { center, zoom, roll: d ? Number(read(d)) || 0 : 0 };
+    const roll = d ? Number(read(d)) % (2 * Math.PI) : 0;
+    return { center, zoom, roll: roll || 0 };
   } catch {
     return null;
   }

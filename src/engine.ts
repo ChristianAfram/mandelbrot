@@ -3,8 +3,9 @@
  *
  *   camera → plan tiles → iterate within budget → adapt exposure → paint
  *
- * Nothing in here blocks. Orbits arrive from a worker, GPU results arrive through
- * fences, and whatever is missing is shown as the best coarser data available.
+ * No frame waits for anything. Orbits arrive from a worker, GPU results arrive
+ * through fences, and whatever is missing is shown as the best coarser data
+ * available. Only `probe`, which checks a picture on request, reads back directly.
  */
 
 import type { Guide } from './explore/planner';
@@ -96,6 +97,8 @@ export class Engine {
   private ahead: readonly Place[] = [];
   private restless = true;
   lost = false;
+  /** How often the graphics context was lost. Whatever was made before the last time is gone. */
+  losses = 0;
   private patience = 0;
   private lastFrame = 0;
   private lastMotion = 0;
@@ -112,8 +115,10 @@ export class Engine {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
+      this.losses++;
       // The textures went with the context: stop computing for them.
       this.refs.clear();
+      this.governor.dispose();
       this.patience = window.setTimeout(() => this.events.failure?.('The graphics driver was reset and has not come back yet.'), 6000);
     });
     canvas.addEventListener('webglcontextrestored', () => {

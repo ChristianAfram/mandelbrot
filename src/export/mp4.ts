@@ -251,7 +251,7 @@ export class Mp4Writer {
     const tables: Uint8Array[] = [fullBox('stsd', 0, 0, u32(1), this.sampleEntry(track)), fullBox('stts', 0, 0, count ? u32(1, count, step) : u32(0))];
     if (reordered) {
       const offsets = runs(rank.map((shown, decoded) => (shown - decoded + delay) * step));
-      tables.push(fullBox('ctts', 0, 0, u32(offsets.length), u32(...offsets.flatMap(([, length, value]) => [length, value]))));
+      tables.push(fullBox('ctts', 0, 0, u32(offsets.length), join(offsets.map(([, length, value]) => u32(length, value)))));
     }
     if (this.keys.length < count) tables.push(fullBox('stss', 0, 0, u32(this.keys.length), join(this.keys.map((k) => u32(k)))));
     const perChunk = runs(this.chunkSamples);

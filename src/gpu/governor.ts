@@ -182,6 +182,14 @@ export class Governor {
     if (work > 0) this.learn(Math.max(unit, 1e-3) / 1e6, unit * w);
   }
 
+  /** The context is gone, and all fences and queries with it. */
+  dispose(): void {
+    window.clearTimeout(this.timer);
+    this.timer = 0;
+    this.frames.length = 0;
+    this.queries.length = 0;
+  }
+
   /** Submissions the GPU has not finished yet. */
   get inFlight(): number {
     return this.frames.length;

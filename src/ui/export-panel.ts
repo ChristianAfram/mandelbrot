@@ -149,12 +149,8 @@ export class ExportPanel implements Page {
   }
 
   private async make(): Promise<void> {
-    const { app } = this;
-    const { studio } = app;
+    const { studio } = this.app;
     if (this.busy || studio.job) return;
-    // What is on the screen at the click is what gets saved.
-    app.step(0);
-    app.engine.camera.halt();
     const kind = this.tab;
     this.busy = true;
     try {
