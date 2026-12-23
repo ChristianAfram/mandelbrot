@@ -4,11 +4,12 @@
  */
 
 import { explorer, OrbitCache } from '../explore/service';
+import { help } from '../math/assist';
 import { crescale } from '../math/bigfixed';
 import { escapeExact } from '../math/escape';
 import { ReferenceOrbit } from '../math/orbit';
 import { slice, type Task } from '../math/task';
-import type { Calls, FromWorker, OrbitChunk, OrbitRequest, ToWorker, VerifyArgs, VerifyResult } from './protocol';
+import type { Calls, Favours, FromWorker, OrbitChunk, OrbitRequest, ToWorker, VerifyArgs, VerifyResult } from './protocol';
 import { Scheduler } from './tasks';
 
 type Post = (message: FromWorker, transfer: Transferable[]) => void;
@@ -93,8 +94,26 @@ export function serve(post: Post): (message: ToWorker) => void {
     resume(r.id);
   };
 
+  const favours = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
+  let asked = 0;
+  const ask = <K extends keyof Favours>(name: K) => (args: Favours[K][0]): Promise<Favours[K][1]> => new Promise((resolve, reject) => {
+    const id = ++asked;
+    favours.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    post({ type: 'ask', id, name, args }, []);
+  });
+
   return (m) => {
     switch (m.type) {
+      case 'assist':
+        help.assistant = { arrive: ask('arrive'), orbit: ask('orbit') };
+        break;
+      case 'favour': {
+        const f = favours.get(m.id);
+        favours.delete(m.id);
+        if (m.error === undefined) f?.resolve(m.value);
+        else f?.reject(new Error(m.error));
+        break;
+      }
       case 'orbit':
         open(m.request);
         break;

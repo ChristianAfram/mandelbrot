@@ -1,12 +1,21 @@
 /** Main-thread handle to the compute service. */
 
-import type { Calls, FromWorker, OrbitChunk, OrbitRequest, ToWorker } from './protocol';
+import type { Assistant } from '../math/assist';
+import type { Calls, FromWorker, OrbitChunk, OrbitRequest, ToWorker, VerifyArgs, VerifyResult } from './protocol';
 import { serve } from './serve';
 import ComputeWorker from './worker?worker&inline';
 
 let nextId = 1;
 /** Ids are unique across all clients, so they double as cache keys. */
 export const allocateId = (): number => nextId++;
+
+/** Native code that takes over the loops with big integers. */
+export interface NativeCore extends Assistant {
+  stream(request: OrbitRequest, onChunk: (chunk: OrbitChunk) => void): void;
+  extend(id: number, target: number): void;
+  cancel(id: number): void;
+  verify(args: VerifyArgs): Promise<VerifyResult[]>;
+}
 
 export interface Pending<T> {
   promise: Promise<T>;
@@ -19,7 +28,7 @@ export class ComputeClient {
   private readonly orbits = new Map<number, (chunk: OrbitChunk) => void>();
   private readonly calls = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
 
-  constructor() {
+  constructor(private readonly native: NativeCore | null = null) {
     try {
       const worker = new ComputeWorker();
       worker.onmessage = (e: MessageEvent<FromWorker>) => this.receive(e.data);
@@ -32,6 +41,7 @@ export class ComputeClient {
       this.threaded = false;
       this.fallBack();
     }
+    if (native) this.post({ type: 'assist' });
   }
 
   private readonly log: ToWorker[] = [];
@@ -69,19 +79,34 @@ export class ComputeClient {
         this.calls.get(m.id)?.reject(new Error(m.message));
         this.calls.delete(m.id);
         break;
+      case 'ask': {
+        const { id } = m;
+        const favour = (this.native![m.name] as (a: unknown) => Promise<unknown>)(m.args);
+        favour.then(
+          (value) => this.send({ type: 'favour', id, value }),
+          (e: unknown) => this.send({ type: 'favour', id, error: String(e) }),
+        );
+        break;
+      }
     }
   }
 
   orbit(request: OrbitRequest, onChunk: (chunk: OrbitChunk) => void): void {
+    if (this.native) {
+      this.native.stream(request, onChunk);
+      return;
+    }
     this.orbits.set(request.id, onChunk);
     this.post({ type: 'orbit', request });
   }
 
   extend(id: number, target: number): void {
-    this.post({ type: 'extend', id, target });
+    if (this.native) this.native.extend(id, target);
+    else this.post({ type: 'extend', id, target });
   }
 
   cancel(id: number): void {
+    this.native?.cancel(id);
     this.orbits.delete(id);
     this.calls.get(id)?.reject(new Error('cancelled'));
     this.calls.delete(id);
@@ -89,6 +114,9 @@ export class ComputeClient {
   }
 
   call<K extends keyof Calls>(name: K, args: Calls[K][0], priority = 1): Pending<Calls[K][1]> {
+    if (this.native && name === 'verify') {
+      return { promise: this.native.verify(args as VerifyArgs) as Promise<Calls[K][1]>, cancel: () => {} };
+    }
     const id = allocateId();
     const promise = new Promise<Calls[K][1]>((resolve, reject) => {
       this.calls.set(id, { resolve: resolve as (v: unknown) => void, reject });

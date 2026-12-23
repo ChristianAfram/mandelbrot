@@ -1,5 +1,6 @@
 import type { Leg, Nucleus } from '../explore/planner';
 import type { Destination, DiscoverArgs, Find, LegArgs, ScanArgs } from '../explore/service';
+import type { ArriveArgs, Arrival, OrbitArgs, OrbitData } from '../math/assist';
 import type { CPoint } from '../math/bigfixed';
 import type { OrbitEnd } from '../math/orbit';
 
@@ -66,13 +67,23 @@ export interface Calls {
   discover: [DiscoverArgs, Destination | null];
 }
 
+/** Work that the service passes on if the platform offers something faster. */
+export interface Favours {
+  arrive: [ArriveArgs, Arrival];
+  orbit: [OrbitArgs, OrbitData];
+}
+
 export type ToWorker =
   | { type: 'orbit'; request: OrbitRequest }
   | { type: 'extend'; id: number; target: number }
   | { type: 'cancel'; id: number }
-  | { type: 'call'; id: number; priority: number; name: keyof Calls; args: unknown };
+  | { type: 'call'; id: number; priority: number; name: keyof Calls; args: unknown }
+  /** Native code is available from now on. */
+  | { type: 'assist' }
+  | { type: 'favour'; id: number; value?: unknown; error?: string };
 
 export type FromWorker =
   | { type: 'chunk'; chunk: OrbitChunk }
   | { type: 'result'; id: number; value: unknown }
-  | { type: 'error'; id: number; message: string };
+  | { type: 'error'; id: number; message: string }
+  | { type: 'ask'; id: number; name: keyof Favours; args: unknown };

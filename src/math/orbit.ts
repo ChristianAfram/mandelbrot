@@ -6,6 +6,7 @@
  * can stream it to the GPU in chunks and extend it on demand.
  */
 
+import type { OrbitData } from './assist';
 import { crescale, type CPoint } from './bigfixed';
 import { BlaBuilder } from './bla';
 import { BAILOUT_SQ, ZERO_EXP } from './constants';
@@ -77,6 +78,16 @@ export class ReferenceOrbit {
     this.zr = zr;
     this.zi = zi;
     if (this.end === 'open' && this.length >= this.maxLength) this.end = 'limit';
+  }
+
+  /** Take over what someone else has computed for the same point. It cannot be continued here. */
+  adopt({ x, y, e, end, table }: OrbitData): void {
+    this.x = x;
+    this.y = y;
+    this.e = e;
+    this.length = x.length;
+    this.end = end;
+    this.bla.adopt(table);
   }
 
   private finishEscape(): void {

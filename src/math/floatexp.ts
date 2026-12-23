@@ -27,7 +27,7 @@ export function feNormalize(m: number, e: number): FloatExp {
   if (m === 0) return FE_ZERO;
   const x = exponentOf(m);
   // Two-step scaling keeps the multiplication exact for extreme inputs.
-  const scaled = x > 1000 ? m * 2 ** -1000 * 2 ** (1000 - x) : m * 2 ** -x;
+  const scaled = x > 1000 ? m * 2 ** -1000 * 2 ** (1000 - x) : x < -1000 ? m * 2 ** 1000 * 2 ** (-1000 - x) : m * 2 ** -x;
   return { m: scaled, e: e + x };
 }
 
