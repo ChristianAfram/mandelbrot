@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",
+    "test:browser": "node tests/e2e/interaction.mjs && node tests/e2e/export.mjs",
+    "test:depth": "tsx tests/e2e/challenge.ts",
     "native": "cargo build --release --manifest-path desktop/core/Cargo.toml",
     "test:native": "npm run native && vitest run tests/native"
   },

@@ -16,7 +16,8 @@ The pictures are computed, not invented: no stored video, no repeating loop, no 
 - Choose one of eight palettes.
 - Switch to cinema mode, which hides all controls.
 - Export pictures up to 15360 px and zoom films.
-<!-- lead: complete. Export is still a stub in src/export/studio.ts. Share links in the web version were requested for this list, but the code has none yet. Add the line when it exists: "- Share a place as a link (web version)." -->
+- Drop such a file onto the window to fly back to where it was made.
+- Share a place as a link that keeps every digit.
 
 ## How to get it
 
@@ -31,7 +32,7 @@ The GitHub Actions workflow `.github/workflows/build.yml` builds the installers 
 
 ## Build it yourself
 
-You need Node.js. `package.json` asks for version 20 or newer, but the current test runner needs 22.12 or newer, so use that. For the desktop application you also need a stable Rust toolchain.
+You need Node.js 22.12 or newer. For the desktop application you also need a stable Rust toolchain.
 
 - Fedora: `sudo dnf install webkit2gtk4.1-devel gtk3-devel openssl-devel librsvg2-devel libxdo-devel rpm-build`
 - Windows: the MSVC build tools. The WebView2 runtime is part of Windows 11.
@@ -55,13 +56,13 @@ npx tauri build    # desktop application and installers, under desktop/target/re
 | , and . | Roll the camera |
 | N | Discover a new place |
 | B | Bookmark this view |
+| X | Save this view as a picture or a film |
 | Backspace | Back; with Shift, forward |
 | H | Reset the view |
 | P | Next palette; with Shift, the one before |
 | V | Check the picture against exact arithmetic |
 | C | Cinema mode |
 | F | Fullscreen |
-<!-- lead: complete. Add "| E | Export |" once the key exists. Today E zooms in (src/app/controls.ts). -->
 
 Pointer: press and hold to fall towards the pointer (right button or Shift climbs), use the wheel or pinch to zoom, drag to move, twist two fingers to roll, double-click to glide closer.
 
@@ -71,9 +72,14 @@ Pointer: press and hold to fall towards the pointer (right button or Shift climb
 npm test                 # unit tests
 npm run test:native      # builds the Rust core and compares it with the TypeScript code
 cargo test --manifest-path desktop/Cargo.toml --workspace   # Rust tests
+
+npm install --no-save playwright && npx playwright install chromium
+npm run build
+npm run test:browser     # operates the page and exports pictures and a film
+npm run test:depth       # compares pixels from 10x to 10^1000 with exact arithmetic
 ```
 
-The scripts in `tests/e2e/` drive the built application in a real browser or the desktop window. They need extra tools; each file starts with instructions.
+The scripts in `tests/e2e/` drive the built application in a real browser or the desktop window. Each file starts with its options.
 
 ## Requirements
 
@@ -86,5 +92,4 @@ WebGL2, the graphics interface of the browser. A real graphics card is recommend
 
 ## Fonts
 
-IBM Plex Sans, IBM Plex Mono and STIX Two Text, under the SIL Open Font License. The font files are in `src/ui/fonts/`.
-<!-- lead: check. The task mentions licence texts in src/ui/fonts; none were there when this was written. -->
+IBM Plex Sans, IBM Plex Mono and STIX Two Text, under the SIL Open Font License. The font files and their licences are in `src/ui/fonts/`.
