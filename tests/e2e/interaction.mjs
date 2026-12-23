@@ -271,17 +271,40 @@ await page.evaluate(() => __fake.end({ state: 'failed', message: 'The disk is fu
 check('a failure is told in plain words', (await told('.toast p')) === 'The disk is full.' && !(await page.isVisible('.toast button')));
 await openExport('picture');
 await page.click('.panel button:has-text("Save picture")');
-const url = await page.evaluate(async () => {
-  const blob = await new Promise((done) => __engine.canvas.toBlob(done));
-  const url = URL.createObjectURL(blob);
-  __fake.end({ state: 'ready', kind: 'picture', name: 'test.png', url });
-  return url;
+const present = () => page.evaluate(async () => {
+  const file = await new Promise((done) => __engine.canvas.toBlob(done));
+  __fake.end({ state: 'ready', kind: 'picture', name: 'test.png', file });
 });
+await present();
 await page.waitForTimeout(900);
-check('a file that cannot be saved is shown instead', (await page.isVisible('.result img')) && (await told('.result')).includes('Save image as') && !(await page.isVisible('.bar')));
+const url = await page.getAttribute('.result img', 'src');
+check('a file that cannot be saved is shown instead', (await page.isVisible('.result img')) && (await told('.result')).includes('Save image as')
+  && !(await page.isVisible('.result button:has-text("Save")')) && !(await page.isVisible('.bar')));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(100);
 check('Escape closes it and lets the file go', !(await page.isVisible('.result')) && (await page.isVisible('.bar')) && (await page.evaluate((u) => __fake.revoked.includes(u), url)));
+await page.evaluate(() => {
+  __fake.answers = ['declined', 'rate_limited', null];
+  window.claude = { use: async (name) => name !== 'downloads' ? null : { async save(file) {
+    __fake.asked = file;
+    const code = __fake.answers.shift();
+    if (code) throw { code, message: '' };
+    return { status: 'saved' };
+  } } };
+});
+await openExport('picture');
+await page.click('.panel button:has-text("Save picture")');
+await present();
+const heard = [];
+for (let k = 0; k < 3; k++) {
+  await page.click('.result button:has-text("Save")');
+  await page.waitForTimeout(100);
+  heard.push(await told('#result-hint'));
+}
+check('whoever embeds the page can save it, if asked', heard.join('; ') === 'Your picture is ready; Too many files at once. Try again in a moment.; Saved test.png'
+  && await page.evaluate(() => __fake.asked.filename === 'test.png' && __fake.asked.data.size > 0), heard.join('; '));
+await page.keyboard.press('Escape');
+await page.evaluate(() => { delete window.claude; });
 await page.evaluate(() => { __app.studio.films = false; __app.studio.onChange(); });
 await openExport('film');
 check('without an encoder there is a sentence instead of the button',
