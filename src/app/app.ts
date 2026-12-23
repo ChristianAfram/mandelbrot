@@ -8,8 +8,10 @@ import { Engine, type QualityId } from '../engine';
 import { Autopilot } from '../explore/autopilot';
 import { decimal, describe, parseLocation, restore, store, type Spot, type StoredSpot } from '../explore/places';
 import type { Nucleus } from '../explore/planner';
+import { Studio } from '../export/studio';
 import { PALETTES, type Palette } from '../gpu/palettes';
 import { crescale, precisionFor } from '../math/bigfixed';
+import { platform } from '../platform';
 import { Controls } from './controls';
 import { Discovery, THUMB, type Sight } from './discovery';
 import { load, save } from './store';
@@ -57,6 +59,7 @@ export class App {
   readonly voyage: Voyage;
   readonly discovery: Discovery;
   readonly controls: Controls;
+  readonly studio: Studio;
   readonly settings: Settings = { ...DEFAULTS, ...load<Partial<Settings>>('settings', {}) };
   readonly bookmarks: Bookmark[] = load<Bookmark[]>('bookmarks', []);
   cinema = false;
@@ -70,10 +73,11 @@ export class App {
   onFrame: ((dt: number, now: number) => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.engine = new Engine(canvas);
+    this.engine = new Engine(canvas, platform.core);
     this.autopilot = new Autopilot(this.engine);
     this.voyage = new Voyage(this.engine, this.autopilot);
     this.discovery = new Discovery(this.engine);
+    this.studio = new Studio(this);
     this.controls = new Controls(canvas, this.engine, {
       take: () => this.take(),
       stir: () => this.stir(),

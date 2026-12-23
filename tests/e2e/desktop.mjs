@@ -1,0 +1,160 @@
+/**
+ * Runs the desktop application itself and checks it from the inside.
+ *
+ *   node tests/e2e/desktop.mjs [program] [--places=2,8,14] [--pictures=folder]
+ *
+ * Linux:   needs WebKitWebDriver (Fedora: webkitgtk-driver, Debian: webkit2gtk-driver)
+ *          and a display, which may be a virtual one: xvfb-run -a node …
+ * Windows: needs Playwright, see browser.mjs
+ */
+
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { check, finish, options, playwright } from './browser.mjs';
+
+const windows = process.platform === 'win32';
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const program = process.argv.slice(2).find((a) => !a.startsWith('--'))
+  ?? join(root, 'desktop/target/release', windows ? 'infinite-mandelbrot.exe' : 'infinite-mandelbrot');
+const places = JSON.parse(readFileSync(join(root, 'src/app/atlas/places.json'), 'utf8'));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function until(what, attempt, seconds) {
+  let last;
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(250)) {
+    try {
+      const result = await attempt();
+      if (result) return result;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw new Error(`${what} did not happen within ${seconds} s${last ? `: ${last.message}` : ''}`);
+}
+
+/** Start the application under WebKit's own driver. */
+async function webkit() {
+  const port = 4700 + (process.pid % 200);
+  const address = `http://127.0.0.1:${port}`;
+  const driver = spawn('WebKitWebDriver', [`--port=${port}`], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAURI_WEBVIEW_AUTOMATION: 'true', TAURI_AUTOMATION: 'true' } });
+  const call = async (method, path, body) => {
+    const reply = await (await fetch(address + path, { method, ...(body && { body: JSON.stringify(body) }) })).json();
+    if (reply.value?.error) throw new Error(`${reply.value.error}: ${reply.value.message}`);
+    return reply.value;
+  };
+  await until('the start of WebKitWebDriver', () => call('GET', '/status'), 15);
+  const session = await call('POST', '/session', { capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: program, args: [] } } } });
+  const at = `/session/${session.sessionId}`;
+  await call('POST', `${at}/timeouts`, { script: 600_000 });
+  return {
+    async run(f, ...args) {
+      const reply = await call('POST', `${at}/execute/async`, {
+        script: `const args = [...arguments]; const done = args.pop();
+          (${f})(...args).then((value) => done({ value }), (e) => done({ error: String(e && e.stack || e) }));`,
+        args,
+      });
+      if (reply.error) throw new Error(reply.error);
+      return reply.value;
+    },
+    picture: async () => Buffer.from(await call('GET', `${at}/screenshot`), 'base64'),
+    async close() {
+      await call('DELETE', at).catch(() => {});
+      driver.kill();
+    },
+  };
+}
+
+/** Start the application and talk to its WebView2 the way developer tools do. */
+async function webview2() {
+  const port = 9300 + (process.pid % 200);
+  const app = spawn(program, [], { stdio: 'inherit', env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
+  const browser = await until('the start of the application', () => playwright().chromium.connectOverCDP(`http://127.0.0.1:${port}`), 60);
+  const page = await until('the page', () => browser.contexts()[0]?.pages()[0], 30);
+  return {
+    run: (f, ...args) => page.evaluate(`(${f})(...${JSON.stringify(args)})`),
+    picture: () => page.screenshot(),
+    async close() {
+      await browser.close().catch(() => {});
+      app.kill();
+    },
+  };
+}
+
+const app = await (windows ? webview2() : webkit());
+const pictures = typeof options.pictures === 'string' ? options.pictures : null;
+if (pictures) mkdirSync(pictures, { recursive: true });
+const shoot = async (name) => { if (pictures) writeFileSync(join(pictures, `${name}.png`), await app.picture()); };
+
+try {
+  await until('the start of the page', () => app.run(async () => !!window.__engine), 60);
+  const about = await app.run(async () => {
+    const { gl, compute } = window.__engine;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      renderer: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER), native: compute.native !== null, threaded: compute.threaded,
+      agent: navigator.userAgent, size: `${innerWidth}x${innerHeight} at ${devicePixelRatio}`, films: typeof VideoEncoder === 'function',
+    };
+  });
+  console.log(`${about.agent}\n${about.renderer}\n${about.size}`);
+  check('The native core is in use', about.native);
+  check('Planning runs in a worker', about.threaded);
+
+  const numbers = String(options.places ?? '2,11,14,22,24').split(',').map(Number);
+  for (const n of numbers) {
+    const spot = places[n - 1];
+    const r = await app.run(async (spot) => {
+      const { __app: app, __engine: engine } = window;
+      app.set('quality', 'draft');
+      app.set('sights', false);
+      const start = performance.now();
+      app.openBookmark({ spot, picture: '' });
+      let calm = 0;
+      while (calm < 8 && performance.now() - start < 300_000) {
+        await new Promise((r) => setTimeout(r, 100));
+        const { pyramid, iterator, camera } = engine;
+        calm = app.voyage.stage === 'idle' && !camera.moving && pyramid.settled && !iterator.busy && !pyramid.dirty && !pyramid.fading ? calm + 1 : 0;
+      }
+      const seconds = (performance.now() - start) / 1000 - 0.8;
+      return { seconds, calm, verdict: await app.verify(32), digits: Math.round(engine.camera.zoom * Math.log10(2)) };
+    }, spot);
+    const v = r.verdict;
+    check(`${spot.name}, 10^${r.digits}`, r.calm >= 8 && v !== null && v.wrong === 0 && v.points + v.undecidable >= 16,
+      v ? `${v.points - v.wrong} of ${v.points} pixels exact, largest difference ${v.worst.toFixed(4)} iterations, ${r.seconds.toFixed(1)} s` : 'nothing to compare');
+    await shoot(`place-${n}`);
+  }
+
+  const dive = await app.run(async () => {
+    const { __app: app, __engine: engine, __autopilot: pilot } = window;
+    app.home();
+    await new Promise((r) => setTimeout(r, 4000));
+    const from = engine.camera.zoom;
+    app.toggleDive();
+    await new Promise((r) => setTimeout(r, 25_000));
+    const to = engine.camera.zoom;
+    const on = pilot.active;
+    app.toggleDive();
+    return { from, to, on, fps: engine.fps };
+  });
+  check('The dive goes on by itself', dive.on && dive.to - dive.from > 3, `${(dive.to - dive.from).toFixed(1)} octaves in 25 s, ${dive.fps.toFixed(0)} pictures per second`);
+
+  const full = await app.run(async () => {
+    const size = () => [innerWidth, innerHeight];
+    const pause = () => new Promise((r) => setTimeout(r, 1500));
+    const before = size();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    await pause();
+    const during = size();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    await pause();
+    return { before, during, after: size(), screen: [screen.width, screen.height] };
+  });
+  check('Fullscreen fills the screen, and is left again', full.during[1] >= full.screen[1] - 1 && full.after[1] < full.during[1], JSON.stringify(full));
+  await shoot('home');
+} catch (e) {
+  check('The application could be driven to the end', false, e.message);
+} finally {
+  await app.close();
+}
+finish();

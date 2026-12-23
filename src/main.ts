@@ -1,4 +1,5 @@
 import { App } from './app/app';
+import { platform } from './platform';
 import { h } from './ui/dom';
 import { Interface } from './ui/interface';
 import './ui/style.css';
@@ -12,7 +13,9 @@ function fail(reason: string | null): void {
   root.append(h('div', { class: 'failure', role: 'alert' },
     h('h1', {}, 'The graphics engine has stopped'),
     h('p', {}, reason),
-    h('p', {}, 'This page needs WebGL2. Check that hardware acceleration is switched on in the browser settings, then load the page again.')));
+    h('p', {}, platform.desktop
+      ? 'It needs a graphics driver with WebGL2, that is, OpenGL ES 3 or Direct3D 11. Updating the driver usually helps.'
+      : 'This page needs WebGL2. Check that hardware acceleration is switched on in the browser settings, then load the page again.')));
 }
 
 try {
@@ -21,6 +24,14 @@ try {
   const ui = new Interface(app, root, surface);
   window.addEventListener('resize', () => app.engine.resize());
   app.engine.start();
+  // The desktop application wants to know whether its window works.
+  let since = 0;
+  const watch = (now: number): void => {
+    if (since === 0 && app.engine.pyramid.finished > 0) since = now;
+    if (since > 0 && now - since > 3000) platform.alive();
+    else requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
   // For tests, and for the curious.
   Object.assign(window, { __app: app, __engine: app.engine, __autopilot: app.autopilot, __ui: ui });
 } catch (error) {

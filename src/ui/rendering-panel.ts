@@ -73,7 +73,7 @@ export class RenderingPanel implements Page {
     pyramid.survey(engine.renderView(camera.view), (c) => { if (c.hi > deepest && c.hi < 0xfffffff0) deepest = c.hi; });
     set('Iterations in view', deepest > 0 ? `up to ${count(deepest)}` : '\u2013');
     set('Tiles in memory', `${count(pyramid.resident)} of ${count(pyramid.capacity)}`);
-    set('GPU time per frame', governor.timed ? `${(governor.iterMs + governor.drawMs).toFixed(1)} ms` : 'Not reported by this browser');
+    set('GPU time per frame', governor.timed ? `${(governor.iterMs + governor.drawMs).toFixed(1)} ms` : 'Not reported here');
     set('Frame rate', `${Math.round(engine.fps)} per second`);
   }
 

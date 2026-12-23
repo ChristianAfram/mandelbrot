@@ -144,7 +144,7 @@ impl Orbit {
     }
 
     /// Everything a reader has not seen yet, in the layout of `readChunk` in
-    /// src/platform/native.ts: a header of eight 32-bit numbers, then the arrays.
+    /// src/platform/wire.ts: a header of eight 32-bit numbers, then the arrays.
     pub fn chunk(&self, seen: &mut Cursor, ms: f32) -> Vec<u8> {
         let (from, to) = (seen.entries, self.len());
         let (slot_from, slot_to) = (seen.slots, self.bla.slots);

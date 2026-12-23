@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Fractal explorer
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+Categories=Education;Science;Math;Graphics;
+Keywords=fractal;mandelbrot;zoom;math;
+Terminal=false
+StartupNotify=true

@@ -22,7 +22,7 @@ export const options = Object.fromEntries(process.argv.slice(2).filter((a) => a.
   return [k, v ?? true];
 }));
 
-function playwright() {
+export function playwright() {
   try {
     return createRequire(import.meta.url)('playwright');
   } catch {
@@ -63,6 +63,9 @@ export async function open({ width, height, quality, touch = false, storage } = 
   return { browser, context, page, complaints };
 }
 
+/** Tenths of a second without any work that count as finished. */
+const CALM = 7;
+
 /** Wait until the picture is finished. Returns the time it took, in seconds. */
 export async function settle(page, seconds = 120) {
   const start = Date.now();
@@ -72,8 +75,9 @@ export async function settle(page, seconds = 120) {
       const { pyramid, iterator, camera } = window.__engine;
       return window.__app.voyage.stage === 'idle' && !camera.moving && pyramid.settled && !iterator.busy && !pyramid.dirty && !pyramid.fading;
     });
+    // Half a second after the last movement the engine goes on to a finer picture.
     calm = done ? calm + 1 : 0;
-    if (calm > 1) return (Date.now() - start) / 1000;
+    if (calm > CALM) return (Date.now() - start) / 1000 - CALM * 0.1;
     await page.waitForTimeout(100);
   }
   throw new Error(`the picture was not finished after ${seconds} s`);
