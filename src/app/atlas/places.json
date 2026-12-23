@@ -1,16 +1,142 @@
 [
  {
-  "name": "Seahorse Valley",
+  "name": "On the Needle",
   "at": {
-   "re": "-b9qlyupj0d2p90qlwakj29lzv",
-   "im": "1zxbek0wrjfmx615njci22nld",
+   "re": "-qpquni2bsksbwsvbzhf5akf8d",
+   "im": "0",
    "prec": 128
   },
-  "r": -8.210896782498619,
+  "r": -5.473931188332412,
+  "roll": 0
+ },
+ {
+  "name": "Elephant Valley",
+  "at": {
+   "re": "4fl9nfsm2nsm9z8x7jyve4z23",
+   "im": "84nxrd4ibqwrk6lghecrvsq7",
+   "prec": 128
+  },
+  "r": -7.210896782498618,
   "roll": 0
  },
  {
   "name": "Seahorse Valley",
+  "at": {
+   "re": "-ban50skd61y3pt4039ffdx472",
+   "im": "1phnacyrky91mnvrq3jnwco8n",
+   "prec": 128
+  },
+  "r": -7.5328248773859805,
+  "roll": 0
+ },
+ {
+  "name": "Starfish",
+  "at": {
+   "re": "-5o261au2e9kytfg9dgjw3e091",
+   "im": "9zzll9t05arx01pc3m7a46364",
+   "prec": 128
+  },
+  "r": -8.795859283219775,
+  "roll": 0
+ },
+ {
+  "name": "Triple Spiral",
+  "at": {
+   "re": "-1d91ud5k7ow9y1hrvnyabko73",
+   "im": "9wvklt70dv95f11lraxp2obet",
+   "prec": 128
+  },
+  "r": -11.117787378107137,
+  "roll": 0
+ },
+ {
+  "name": "Needle Narrows",
+  "at": {
+   "re": "-qt2920hm4yraqhgi6ydhnbzlm",
+   "im": "-y5nt2iis8bsbp64djb0xmvt",
+   "prec": 128
+  },
+  "r": -13.439715472994498,
+  "roll": 0
+ },
+ {
+  "name": "Seahorse Tail",
+  "at": {
+   "re": "-b9qlyupj01810tcde0fxwctvv",
+   "im": "1zxbek0wsbalfiqo9051vv36i",
+   "prec": 128
+  },
+  "r": -13.854752972273342,
+  "roll": 0
+ },
+ {
+  "name": "Golden Spiral",
+  "at": {
+   "re": "-n5yuqhg3o818ofatcrauesfdfqwztmm",
+   "im": "-43xlyzivwits3uxrfpyb6i73l0lm83m",
+   "prec": 160
+  },
+  "r": -17.761643567881862,
+  "roll": 0
+ },
+ {
+  "name": "Spiral Copy",
+  "at": {
+   "re": "-m8k0rkfmvlymopf9x3po4nedpog62vo",
+   "im": "3xwxio8o3ttdkv703dwnnwonmbr2c03",
+   "prec": 160
+  },
+  "r": -18.176681067160708,
+  "roll": 0
+ },
+ {
+  "name": "Lightning",
+  "at": {
+   "re": "-13bu0q2f87lqlhkp1qhqxjhzc25lngat",
+   "im": "273shqokaapw78bmca7q1dvduqqyp85",
+   "prec": 160
+  },
+  "r": -25.142465351822793,
+  "roll": 0
+ },
+ {
+  "name": "Satellite",
+  "at": {
+   "re": "-m8k0rkfmw9d0czco8m9w7go8bklsc7o",
+   "im": "3xwxio8o2b25z9fqkhl49qf0jfbt0xr",
+   "prec": 160
+  },
+  "r": -34.37128404231867,
+  "roll": 0
+ },
+ {
+  "name": "Twin Eddies",
+  "at": {
+   "re": "1v3uivkdlvi1rkhwycd786t7vf03sf6kxqstpneap7x9mog6tw",
+   "im": "-3qtisle1mia5mrp0vk5m5enjn30y1ahpb8m0tlosmryq23akh",
+   "prec": 256
+  },
+  "r": -72.9,
+  "roll": 0.38,
+  "guide": {
+   "period": 945
+  }
+ },
+ {
+  "name": "Lace Bridge",
+  "at": {
+   "re": "-4ynw5sxc39varibte2feuu0yvl3xcxw9g7v24374rtvt6crie0",
+   "im": "uyh9p6okrewrk1x4zjx2c0emsu22e2z7oncdqurm70kabzeen",
+   "prec": 256
+  },
+  "r": -91.56,
+  "roll": -0.31,
+  "guide": {
+   "period": 665
+  }
+ },
+ {
+  "name": "The Courtyard",
   "at": {
    "re": "-9dgf79ssyay4tvmvb99wo0w5hbu1p7sq4ndfnadyp1aplylxtymjmmy3",
    "im": "-1f54lmxj25l7t8zq7xxqg2csfb26b12n3dygry2ezdqy4k2vae8a1u46",
@@ -23,7 +149,46 @@
   }
  },
  {
-  "name": "Double Scepter",
+  "name": "Winding Stair",
+  "at": {
+   "re": "e6c4iw02xb5cqgks3ruaabi9xf8q1l3mi1fv4z13lwt5ztkehad51f42s0doxwq4x9ku",
+   "im": "nxpxgntl9xdtv6bjqm3fmxme5jwjcj5pjair9dqiefz25i8ouepj73oqte1zseqls3a",
+   "prec": 352
+  },
+  "r": -117.23,
+  "roll": -0.04,
+  "guide": {
+   "period": 2400
+  }
+ },
+ {
+  "name": "The Medallion",
+  "at": {
+   "re": "-3dnaumzkae11isci4m3n61jmdhzsqviz873zhg90zamhh8rkwofn7utxksn9pqab5cwmptuli7c",
+   "im": "3cu7e8o70s1j90mugugxxfnr4tyvt5lmdwuot9gwv36na4nii43g3trqcn1p9p4zvklrxb65po",
+   "prec": 384
+  },
+  "r": -148.23,
+  "roll": 0.55,
+  "guide": {
+   "period": 3848
+  }
+ },
+ {
+  "name": "Coral Sun",
+  "at": {
+   "re": "7880fjw1wl9ydb77gqza4hkthimt3g57ebki89gzhrnb0kpzvayk8gni2d61e0",
+   "im": "-bxjgir7y2sxipdv7wzh0pt6jr8zt9asua0vx5x6c7vu3t78iypmonhredcfu1",
+   "prec": 320
+  },
+  "r": -166.1,
+  "roll": 0.4,
+  "guide": {
+   "period": 2217
+  }
+ },
+ {
+  "name": "Winter Crest",
   "at": {
    "re": "-4scgf3db20ygx8sv9zag9ogx5ggz5d7vovo75xu8atqno8fh1jru5k4yb42cpjspjeic",
    "im": "-14zij1m8hrbwjowbawimysx8xpre7ox9k5w4tqsnfyl6jtegahor4idieg8nszzzkl2bm",
@@ -36,16 +201,133 @@
   }
  },
  {
-  "name": "Seahorse Valley",
+  "name": "Wheel of Spirals",
   "at": {
-   "re": "-39y617i3jbrgggbrtxvxn45thvviphr9u4yt8cbtqba1jref89c0jmqgyhh3aqkljkkwzws50r0j0tzlxnmh9qi90ugjoyuqrujd8qfg5i2c86nf",
-   "im": "hj0f4433q6s3n8yxj06d1f74thzoc3jel3kd07418fxrobkgys1w5gu7tjf7ksfqdyr4pupr3xuo9uzcvhmxgwx0stp8wrcxd4utsgp49gkez1p",
-   "prec": 576
+   "re": "-12kfgnp090m3uu0r6g8jxdux848y5yhar4e91hzyxun71ypaqniz2qv69a42692oubys3yjuzvb7fu3ubzvkcb5",
+   "im": "-8rssdegrf0vr5rzlrxs8y4rxbno7k46ucplo2kfr4ier4y6alxli85jqmhsgpo7x0p63umb9wl9dewg9vx3oxjs",
+   "prec": 448
   },
-  "r": -342.41,
-  "roll": -0.59,
+  "r": -181,
+  "roll": 0.19,
   "guide": {
-   "period": 20758
+   "period": 12795
+  }
+ },
+ {
+  "name": "Googol",
+  "at": {
+   "re": "-ct3cvczkga7aaz97jc4v91eg8o9rymnnww0dduvkd1ef37tpynrkohz4jtojrlfoihss98i2i8ffsgx6rm42j3eo3gf39yc3ii8uxb09limlolk3765vf03a8obj",
+   "im": "1xx88weqlfg5ak9727tu0pr4u5a2jmoiexikllacbzmecrjgj5azs4cgtrzxe1awz4a122eyoxgj46i38drhv5cqeaqi1ptgv1eh45dndsb9mu94gbt5ux91t7ht",
+   "prec": 640
+  },
+  "r": -332.19,
+  "roll": -0.48,
+  "guide": {
+   "period": 12526
+  }
+ },
+ {
+  "name": "Lightning Star",
+  "at": {
+   "re": "-3vi8z7k304zq0yfrf816xt4248k808omqcqyh13ix35o0pz2mvg5fj51qf5hx8iadkcrm6108eyn2qxxczh9benlhrt7kyoryybjy2oh3aqkb4ohx6ds584x6j61",
+   "im": "j4ofbwvxpucw6tv6r2lqs231s0dvywmlnqh93kxsae5rzxm1ahdhnhh857ow21ifqxda3559sjhlsvao6jmkx16fg9g8w6skykh4ao2p8tdoy63hckwpyn5zram1",
+   "prec": 640
+  },
+  "r": -353.47,
+  "roll": -0.45,
+  "guide": {
+   "period": 6351
+  }
+ },
+ {
+  "name": "Twin Whirlpools",
+  "at": {
+   "re": "aiz7z4vz4np97j14jki7ln3imzwudb3ftzoas997kcbl15lkcr997zwf4fg0r2q9qdmvc8fvsr41jis4wqs1n0fa3y9jo4n8pgcemczvxzvi8w0dcnwvbgpfujcowduvg4n8dtfgnligv8nyi6xzjw0hshr4czrdj6fqhl8qsa4473hcfc275wtpz874oy4pbv1mudu30q6omyngvvyuirf8h0fkvlcloou9h",
+   "im": "iilryjx03vhvjjfhzi3c1iu2wxulxqj3htosjil8x38uqyjgaci3flz3aymgw055yoycudmq41bp9imcavgt20xe302qt38lufddypu1fe09xheoka5ummpbkwzacsojo590q2w4p3xypxio77xmroct2xn9tt50tcri38nt9hbxmmuxejtbtyqh64e82v7250y5ccyhb5xrj573c09gua18lxhg4tdwuckeu",
+   "prec": 1184
+  },
+  "r": -536.65,
+  "roll": -0.42,
+  "guide": {
+   "period": 20904
+  }
+ },
+ {
+  "name": "Coral Column",
+  "at": {
+   "re": "-imv3wehyv51eb2tk2f2vjut74a3ug2nfov49zf116avlbsco6bhlyrdk7e4yve635vpggtxn0o1elz2vc0hvmy48u408dy8uukf9mszubs49u4w8jupo46au545y0t0jo88li7asjkg2oppeeyquy4jnhxob33xvm7bxtojv6bpo2wegtnefz492ynxffx1k7r71k5e8izg38dwbq0m8neaibd21t7qq1okbarohsbfn7jk95n1fu7x4jx8qqus4ng9r5i1hcjndzb2k60qxwaets914gr8vth4qnvepn",
+   "im": "-xo67bhqekvslvsd2oms4d1bp3mcvix9il7kebgc5iilkb47qmkz9lorglqz3lr86of6vmt6zwa7oihrlbs7tv6ya41fmjm9x25t4qsm2458e24qiy4ouhrzq4j1kp1qgoghklqdum2u8e0i80ka10g8vvxyeh55nk6gs5ry2tl6htfqxgnrykufyn7tvaky80w2n09hpqvqj46funcvy57pgrd3hmj3ethffvia7c7nz6drwq1eangh6hi1jbdeeeiir7zww9st38ojtox9d0pf44fyp1rfec75l4arza",
+   "prec": 1536
+  },
+  "r": -722.64,
+  "roll": -0.23,
+  "guide": {
+   "period": 22738
+  }
+ },
+ {
+  "name": "The Rosette",
+  "at": {
+   "re": "-3r5pf2gdwr2ouhc48am7tcdc6x7c7x0rtbipzsvufw7jtuge3z1b5yvldnjri4ypezc8ty5fdhzzlhb2my2e0iw9c2e06wqls2kwhefumn2ugkrma6g8ve78yhnxilm5lk5vqv3jja3gs0oxa3ai7s47f8ipx9ylg4u02iwa3sj8g2tfi75trx4bkfbvva69juxj8pu1vdwptslssd8mzj24py411j3dylyi5",
+   "im": "w479vl4yj6n57xxgtthfozdwx95b4074xnrwu95mwmuj6pzzt54d0n0tog15lwna2iqmytgxzv7c3vd4fjzjwm3r3hnq570qs8ghnco2hc8r527ttwfvhoovuj8s5xkbtfjhz412ee4jlnvf8yzyh81nx8xgrlczq6nuhcmm6u1pss6c7ooz7zalutkpdkecjzv32qteb9uqvgnsjm9287n3a8h3cd1ryw74v",
+   "prec": 1184
+  },
+  "r": -1003.39,
+  "roll": 0.22,
+  "guide": {
+   "period": 39092
+  }
+ },
+ {
+  "name": "Ember Star",
+  "at": {
+   "re": "-7bbr965rsxk3kbipldbya5jm3rw53h4eqnjgdg5tvutad5ilyudv1nc6ifbasz2t87tis27vhupk95x9jd8ervn7trqowjfa1qcvjop8j0ww4pxrgaa93jy7wbucmxls3ngkku2j1op3z8q2nbjm0h4lrgjv88mu4ude64e0pi7my8og6tqzmq0wbs2bunxes9mwb64xvsfwvo7iwx2b1qckz6c4fqrv5wzgugomk06vfrfuozt3k3ral0aoss950zqg6t77en76pdwbl94orpfoon3qaqfi0qg38vshpgoqjggrs1z3160ef3ippi66f6pj09g79v27dh3dp8cytt57i0gz33yit0ibsqipjyh48qugcb78qvv307aegh5gt0gmi5cuujyzmpc77o3026ipho3x5r10kx1shz7r0fn",
+   "im": "-1eo1aiawkx6sj45oi13piltxoe3lexqd89rpxghh3a2ne1f8hykjy8buqirx4hxf0l7qoqdnl6f288eyhsm5e57ncibpsu4tppaxyqnqcy0hacrzgn99xbs7xub24pzpraim59sxze117f1g2fr2owyrhczlg9fm46si0crmx49a8vjblwlnicpo93j32gqz33bpbh19t459gxawfa7lmdn6gga3mme7lo64w5fqnvha6ly8rwkwpvitnvrkkjmn85w20sewj59wu524ttvvgomld4xs1q2n0avtb90iouywhzruwv0yl63q6zl5xynfdgmz6lf040t3txvlaod3bjzp7rxt4l8m6ervmdl1u2dz6btaao3c71zap6q3frjvdctw0c3tzol3er2pl6x1q4wyo6m55ywci26awjlu4fkw",
+   "prec": 2208
+  },
+  "r": -1096.98,
+  "roll": -0.38,
+  "guide": {
+   "period": 61244
+  }
+ },
+ {
+  "name": "Hourglass",
+  "at": {
+   "re": "-1vzgv97ro5tlklrnmp32nsjty5484qmd28w24b1ljxksjhx5tbjnt34nb9wjevv2hdrcylkor507o0modd7okhra15w7ax72ma7lbgfwg519rtgyrw7g6pa40km5ysbj5kbmwr5h9dqcmaru7ijlrvyzxhbg4bah8w2s546s4f79nx2gaspg1jqc1c0zyadq0zjwgy1g7a61dsbtxb3mf9x7lyzmdtufqbsi8tst2qcu7apye332xew78r0uc944fcacslnfucth8ut3qpcc8rt5tv89gu007qlkt0gp6nrusaueuh1b1rlrnm0paz7h0c1oivp7ifp0pe58gt5k6m17rcha70nz2lhgnjy558ot0xuw7q9oqhl6tfnokr94vw8mlc0171qe2vw0cwkfvrzpaob3gk6joycadbvzu00tt4imhx62si49cswztgvxjct6bqhqvf7jmel1xzn6hblcz8kqpqq4ocj0bbtkl4uyltrz3s9ft9pcxcngawxddk4tm4igytr4zb9lmc3ayokorqpr6svcla4jldnxvb6vow4c0gdadm5m0p5okoz3zjvb19uyqksj68xte42uy095pksk5doqj1ejiuujk82xd20dnxohdmg085eqxwf4ydec5z97k1vvgsheykyzvkcznbrppis4x69ni2gsa",
+   "im": "-e8o5gdequ0rt4cck27yzg2n21jiozj4af4d4jbxu09l4us5pbh7nr68nx3vubfxvi7xp0bif55mtl9g1ls41u7lujes9arwu6f454yq0k5l76keg0s8ccgy8if12zfdqi3opic36404hacwmgyje9f3zd2047vmryrjq8lx79hjcatb11ll5mweyysgen52hmzdqxqz12ukm4i3zo49zmycupp4h2iiuy7c30bafl1ynwg7c5i1t5o1dywgurunfyjrqbsg7gqoriiguz5c2opzoqhxcrwcsarfcjjktbewz04aop6xsl048xt1c61cev7846o5cxs46uhj0tfjp1925bgqzj77tbdawz0rg4doa504utf6irkyrbcplh7ocofrdsy78e9xoiz288uak1feawe5agti3ss4rw9yab74684wrbljtlnrhz62oat3d6ntrbfkcvvgk8d7e04n55f68au03yl105ut8p8qfaqa3p3ls191h9ri0ncjee1t2xk76xepdmdjb3rcsw43mrf4p4wapbxrv7m77knls7mys5r2eti5p38qz2zyvisx52i0w9j6etll6qd0ssh9l53cdijwf6shivz960t41ktw3wryqew832sqeftw0o4ldyouxhwqx8dk9la9m7e35nk19ewyr0vza1c6rp8t1z",
+   "prec": 3520
+  },
+  "r": -1708.7,
+  "roll": -0.55,
+  "guide": {
+   "period": 125004
+  }
+ },
+ {
+  "name": "String of Pearls",
+  "at": {
+   "re": "-1jvwr8vd6cy7k23j6nn2rds45p683o7q5qpyeicqz0fxjltqod45j660nqkjvtdtdzamrn2g7aloft8usufwojf2ftnyxs1l2il1l8r84o4ggsmjulv2crn1jj0t515zx5bf8juuga2br99augq9h283n6chpo85d5uiass9guotmpon3oyc9bq9792q10w7beutaiww4cd3mo3ig151regg041tnti99hapcgxxzvpv9jt39ks13akmqz3uh261tpgxzl1956opaaehm8nzauvfvi54mxoxerdj1lnier0ftkj536maxs9jn2uuxurqzdqw13yffdg5v355mw3k8cllg7usgygs834wt33xtdf0r3ga16dr0szypquvbxslfpewwm71ki3f502v6rtih4b1lff787s86jaso4x3sqlytplmjkcdhyjwc7h61pi1oqyskgjxyivklvsy4uc0726kswyxow6n6iid9o82ix43iarlujxpktg1tbqaplf59ik9ru4i4elas4jhgca6wj476xvuxo4tz4neckghgu2lvbbsbvxe7494bjedjhbm1rebyywg20usld95eon7b0ty90rl8qm6gippjv5p7s0czn9c6f0cidiqasuzpc9j3a7d8syqy7b3xdsr4zkpg9xo1cnsy8kufgp68zwjqqrhb6o6itsfwaf2rlehzbij3yjx31szuclfh61x1q0zv50fyr11amqlf93ag1whxumfozeiuz4y0h9r7v4t11qe2htrg3lfw48qs9d7emtq922bo99e72d3cf3m3mluux31w1hu8513pnb0omifgcb3k5ilq180dfud73x008yhiubu00362kmucyxapqs3oh4el45ez4rgbfejkirwmbzqoy1w97i6voays2m5ly6qow694yl1g0bdagtph671ti4ezkszfzw3x8r8plq9ji0xat837mabkyalog9gvpdho05dyebp9xdpuu26b3m8za2qqqiwenh3h2uqmuyj8vnqe2pnjls5s7l8b25e9dru45pguwmru52mj1iyh8an1e9o3amluj5u573pbbpkgo1i1oy3wuj3zvhlyehhvwxlk3rlnfga72umjrkg7gzg3eipodzdahig5iwvnd1ha6wtnk6a8uy7wg4lsd202on9w7b8br6ri7ifnm15c43ln714b8f2wuyu0sy4yost32jtjw5a5nu6qw2wntj6ev92wcfzotg3ovpyj74lh4y5y2gt157rt6f2fmnipv9h4ali6tb2qtfnehej6dp5twmsb9lw8706oynz0",
+   "im": "-8hifrj7amf1kl523bbob4rdopwbq89aygbbvbcrn5odv7cwngkv87xt4s6grt8tm00vp2qn0wvva6dvn2t62a79fytd16j30chm5z9u50kbfd1ebgif3vcvvr8v9xzzuypcrkpes1dsb3xhjehw0xa6s6k5vagymbf1we7mggvlhv6ew0m2fjfheegyzm64103kfs6ukguifnddx4ts6crcnahwqpjl2l4quq4ctm0irzmp40f1n705mcjjc9nt9635d9bl50s7jtmyij0v89ake6l1a89luyjtecr7kx296mm94p357n7qa1sr0i12k2op3htld1fielt7ogt02wtr25pz9lhwvugtu7ejq7cucuww55xddtzb2ntr0r2azxsajxgjxde77l0yf84nvse4f6x15d62ayj4yvxj1ystlag6tseol21wdnigbd9da9uveg5muwie1u9j1spoloiyw2ohkrfwen5vd8qrj4rrkoftnfbrmdpvuj7jhfmthxj51q60wgpsk5aq0v2qkuucrimo8qotb5npugftnyva5a1wd0gp4ah0m2mb02qqtpz6wly76314nj2nuu8oqqmebp5kd4hxj3ap04djoyf89h3uk5o83svmkrtjxsg8s3bmyvpy3sn6mlif10f4yrqql6m3wemov87xyqc097x2tiq5g766bfb63y9yn75dxfrv0jtxzxk71phns8h3ln4iakr0qjglzd27iwc9os7abmfyp8w0qqjwvd2farpucm6b1uplz8d0jxl2bj8lbhmxjf00fy12mxf477u49k1xzz913af0n4fiwkjlz6vd3mbt9b246jn465oytxh6cq7ggrhwl1i83d0kvfbcjkffkfy0skqsikrrf8iok9fcrwzapvle2c9392zpd4m725nya7qpkza4gug145m9e8gdvv7irlisaydtlmpbm46d0giliyfd4wgz5xdj677ljzzqqxjie83oj7f3j2j7lgs7wf8hjmwlm2d1xb6r96hymtpsaw479gz8m9e0b4mit8efc6ozmelpbr1yv42b2wxpc3jn0zilrb06db38pkamz6sddsdz945c4pjr3uk0a9wfslajbjanroh566df96f3f4wat2hg6cu1vhni8mvomlyldcyhfta37xv3f3s5xvfpq20fzl8op58v1cs6kyftezcxo0ni1ki07pioejprp9y8bwp892r4q71bqc64gl95dsir1qydm33amgh93yi5kb353j7fcjw46gr4j44oqz2c4mre422o23hejiaeazxv04jax2mql",
+   "prec": 6784
+  },
+  "r": -3340.95,
+  "roll": 0.5,
+  "guide": {
+   "period": 186737
+  }
+ },
+ {
+  "name": "The Far Whorl",
+  "at": {
+   "re": "-326ojieqx73dc9kxvpd3bfwb7be97wqlauqth8v18o4010nx8eq27sysrh2cvxryiyysedhhxyibfsbuer2m9l4i0nbpx8ao1h3noxzwnmxwyzmup9gvh4s6vnmibm35mrgk88oz3l1ac1aprr6n6028ni5fzaajfdtr9es19hmffphnzv49y4ahcpyatxb4azfalicwq4otmri9c51e2vu0tk5mxa9vwjfasogzd4xvwem7z11s1ohg1m0xx9ypfv8wpw5jivb9a1np2kvy11xkgp5yzt7kqhleb04p2isk5u7ugzdg8b7v4r7fto6jd32ozh39oktfg3vnzoidyoyyw59pt6jsfvw85llw3o4agcfpyxn7qo0qeks4xov0eijxysm9rlpvu4mfxas6hbmlh2jacokohwga1gzo1rwajyyoicra8ol06nxjv0pdzkaagbhmuvz59obpw1ttxvmc073po8wbfbbpo0nkhb59ss8cffn82zqi295oai70k4oolo78ybx8d3krkbtoamkfx5u2qvrdwkgclgk1o8o30uvq63d4ufgfywlw7itvg47fy2mdkt2ckdkcy2lrqqo0fwqeszhfpfgjju98hm5eyf0ceqhgsngtectq0er3z1a5l65ayi4jvzqxtjxsdo93hpildnivhwyy8ue2k7mxpluc2pey7n01a23z4e8zorrhxpjc1m56kzr25jiovcsj0aup0hf12vasrql7l4thloiqokq3hnfc8k1zcwz7rq7b2udbifd1vf731eqjwb8nk20qixwuh19ubmo58vcper4h8acg45zbb0wmnv9be2un1mmqiuzswdl8demrkdes0ices4xxze6dphz02fk96ej0tkyik4l24d7la7qhw6gqs73ny63s651ij15u31jdleosnip2cainvxvrkxwazd3ekd15loqgvtkdnoj8m9reavwtf2a2zinyft61cvujhqpn612km9uzt70i89w3g9tcdg6ny6cphxkwqco5qjwp0c3pne6ch3tmrq7ij7o3wtas73onagva0sigjhdrfx0v5hqplr0cjynaxaf470ywavx5q5a56vlyhqpevj09p9epadh1clm1mk0pg41qln0l0839o73bczmp1jpxyoznhxy3c1f6bc93quy30w102y68yd54wfypgggmmkifiistuagfy6ymnx7xgti8h6p3y6j1uq15sjnuxzmi4er83c6mq30rms3a4mzm9bhjru6dvldraf672wusrht7xp9vgvgq0bg7tzplyxfshcbyvh06soxoi39f1en",
+   "im": "gpsxb52as1dsmols95npyaupzj1xdaic07h3tfi9mfn07pcex59w0b0y2gl5f7jwg8tuv57utdw0y0czcmhln3pexdxpbzaa1nta6x2lq3ip3gbnir4zjsty1ttq34qcd36ie1yvtx1r5cfnc4hoorldfahmij9y0whqcy41yo0kpblf3gmotvwgqjaz3ezzcipzv99768vxnhflkkp7aa82aq18ml3c0h3sa43dltur0mvirtzbizp9lwyzj8eh082baverl4s36nfh0cp11jn4i05tcvwzkstsz7u857j5jt0m41chla7u5s1drxtwm7s2ctepc5luqgzyx4lun5o8tqx3xmftgy2ejvwf3clyhpofkuwks2fcdzhj4iuokpcd46ceqh3drqdwqzszx2rnc1a1lxdwagpg2gtrd91subgswvazojaqqev8hk423u2o4kvazi9f6q8jkzp22a1v0am6kdnpk1oiodzajwt1ho2mve1iyq1ah53u8xsqbuvk6q9a5w9z30u1hnbnbnmbnhbzwxlgwhromnrj03ymvlrdnrwzudc8zu6cqekp46heuodwm2xcdioiaet8qcdz4sb1ai8kyecif6ha9se44g4pknxlmooir0ptwe14ewdxoizpp3e07ipddj8z7d6d8pg6ekt5t2qd3hvu1842dgrrreq9txz004zxnvbf6k01f5h3lngv2ycv6q8x1jf1ftdz96njvpjznq5wznfa4nov8swrebvz96pr5en7e4ammzxapnnecgiuc5ntyo0pqlwt2p1jv0spq61pw0vxm0q9mpkscoxo2zyo2ctmy6i0dpb7s65u3wh1p7c14982fxavo4wqz83huv98bwri3y4qfkoa0amoq82wntnn0cjsaa32utb5s5cwz2hukivmr8vt9961ulip6leg0ios2ubjt7igdw1ydduzmocr3ejdggqj03yyii3av8ejk6c7pmlush963crrfk3xbt0b0sewr5ihxxz6qi163mwigzoh7uvt5uxab30faah64kkaqwr3hbde48y0rmns9fltayq7c3g8b2lpa9o1l6ovyvn8mbeevs1b616hkwo2gybrttoqsojs4cmom7861uh99u5aoze9ene2r6jnigi4qxay8pxqn6ll1wmk59r8p0h9u7jzi2et5fnik09ykhp5ie187cqnlm8jtts8y67g97auc42oypj5wqdwwyf9rg1t9z85u3ivhfw2b0xuoo3v2umte9e8qnu1inmaji35b7b3d607z56imf6dn2ik6wfmk9wiv4534il9v1",
+   "prec": 6816
+  },
+  "r": -3344.44,
+  "roll": -0.33,
+  "guide": {
+   "period": 333145
   }
  }
 ]
