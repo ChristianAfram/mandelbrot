@@ -49,7 +49,7 @@ function number(text: string): number | null {
 }
 
 /** Also what chat programs like to cut off the end of an address. */
-const escapeName = (name: string): string => encodeURIComponent(name.slice(0, MAX_NAME).replace(/\p{Surrogate}/gu, '\uFFFD')).replace(/[!'()*.~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const escapeName = (name: string): string => encodeURIComponent(name.slice(0, MAX_NAME).replace(/\p{Surrogate}/gu, '')).replace(/[!'()*.~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /** The fragment of a link to a view, with its "#". */
 export function encodeLink({ center, radiusLog2, roll, palette, name }: SharedView): string {
