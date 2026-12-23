@@ -14,6 +14,7 @@ import { crescale, precisionFor } from '../math/bigfixed';
 import { platform } from '../platform';
 import { Controls } from './controls';
 import { Discovery, THUMB, type Sight } from './discovery';
+import { decodeLink, looksLikeLink } from './link';
 import { load, save } from './store';
 import { Voyage } from './voyage';
 
@@ -261,7 +262,17 @@ export class App {
     return describe(camera.center, camera.radiusLog2, camera.zoom, camera.roll);
   }
 
+  /** Go to typed coordinates, or to the view that a link holds. False if it is neither. */
   goTo(text: string): boolean {
+    const link = decodeLink(text);
+    if (link) {
+      const { center, radiusLog2, roll, palette } = link;
+      if (palette !== this.palette.id && PALETTES.some((p) => p.id === palette)) this.set('palette', palette);
+      this.go({ name: link.name || 'A shared place', center, radiusLog2, roll, guide: null });
+      return true;
+    }
+    // The digits in a broken link are not coordinates.
+    if (looksLikeLink(text)) return false;
     const at = parseLocation(text);
     if (!at) return false;
     const { camera } = this.engine;

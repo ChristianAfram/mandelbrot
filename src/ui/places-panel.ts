@@ -3,6 +3,7 @@
 import type { App, Bookmark } from '../app/app';
 import { ATLAS } from '../app/atlas';
 import type { Offer } from '../app/discovery';
+import { encodeLink, looksLikeLink } from '../app/link';
 import { decimal, type Spot } from '../explore/places';
 import { develop } from '../gpu/develop';
 import { platform } from '../platform';
@@ -13,6 +14,9 @@ type Tab = 'explore' | 'bookmarks' | 'log' | 'coordinates';
 const TABS: readonly (readonly [Tab, string])[] = [
   ['explore', 'Explore'], ['bookmarks', 'Bookmarks'], ['log', 'Log'], ['coordinates', 'Coordinates'],
 ];
+
+/** A link needs an address on the web that others can open as it is. */
+const linkable = (): boolean => !platform.desktop && window.self === window.top && /^https?:$/.test(location.protocol);
 
 const clock = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -139,7 +143,7 @@ export class PlacesPanel implements Page {
 
   private coordinates(): Child[] {
     this.input.value = this.app.location;
-    this.note.textContent = 'Two coordinates, and a magnification if you like. Any number of digits will do.';
+    this.note.textContent = 'Two coordinates, and a magnification if you like. Any number of digits will do, and so will a link to a place.';
     delete this.note.dataset.error;
     return [
       h('form', { submit: (e) => { e.preventDefault(); this.travel(); } },
@@ -147,6 +151,7 @@ export class PlacesPanel implements Page {
         h('div', { class: 'buttons' },
           h('button', { type: 'submit', class: 'button' }, 'Go there'),
           h('button', { type: 'button', class: 'button plain', click: () => void this.copy() }, 'Copy'),
+          linkable() ? h('button', { type: 'button', class: 'button plain', click: () => void this.copyLink() }, 'Copy link') : null,
           h('button', { type: 'button', class: 'button plain', click: () => { this.input.value = ''; this.input.focus(); } }, 'Clear'))),
     ];
   }
@@ -156,18 +161,32 @@ export class PlacesPanel implements Page {
       this.done();
       return;
     }
-    this.note.textContent = 'This needs two numbers between \u22124 and 4, for example \u22120.7436 + 0.1318i, 1e6.';
+    this.note.textContent = looksLikeLink(this.input.value)
+      ? 'This link is incomplete or damaged. Copy the whole of it and try again.'
+      : 'This needs two numbers between \u22124 and 4, for example \u22120.7436 + 0.1318i, 1e6.';
     this.note.dataset.error = '';
     this.input.focus();
   }
 
   /** Put the position on the clipboard, or at least where it can be copied by hand. */
   async copy(): Promise<boolean> {
+    return this.toClipboard(this.app.location, 'Coordinates copied');
+  }
+
+  private async copyLink(): Promise<void> {
+    const { center, radiusLog2, roll, name } = this.app.voyage.here();
+    const link = encodeLink({ center, radiusLog2, roll, name, palette: this.app.palette.id });
+    const address = `${location.origin}${location.pathname}${location.search}${link}`;
+    if (!(await this.toClipboard(address, 'Link copied'))) this.note.textContent = 'Copy the link from the field above.';
+  }
+
+  private async toClipboard(text: string, done: string): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(this.app.location);
-      this.app.onMessage?.('Coordinates copied');
+      await navigator.clipboard.writeText(text);
+      this.app.onMessage?.(done);
       return true;
     } catch {
+      this.input.value = text;
       this.input.focus();
       this.input.select();
       return false;
