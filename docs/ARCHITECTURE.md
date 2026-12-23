@@ -73,6 +73,17 @@ The first iteration limit of a tile comes from its parent's result, or from hint
 
 The quality setting gives a range of texels per screen pixel: moving views use the lower end, resting views are supersampled up to the upper end. If drawing alone takes too much of a frame during motion, the engine lowers the internal resolution (`Engine.adaptResolution`). The camera also slows down when the data falls behind.
 
+## Where it ends
+
+Finite hardware has an end somewhere. These are the bounds in the code. Time and memory run out long before a dive meets the first one.
+
+| What | Bound | Beyond it |
+| --- | --- | --- |
+| Exponent of an extended number on the GPU | 2^−(2^29), a magnification of about 10^161,000,000 | Nothing is computed any more. |
+| A magnification that is typed in | 2^(2^20), about 10^315,000 | It is cut to this value. |
+| Stored values of one reference orbit | 2^24 | Pixels continue from the start of the orbit. That is exact, but slower. |
+| Iterations of one pixel | 2^26 | It stays undecided: drawn like its neighbours, and never called interior. |
+
 ## Colour and exposure
 
 The compositor computes colour from the samples: the smooth iteration count picks the hue, the distance the light on the boundary, the field direction the relief. Then follow bloom, a filmic tone curve, vignette and dither. Escape counts grow without bound, so `view/exposure.ts` maps them relative to what is visible and follows changes smoothly. It measures patches that always have the same size in relation to the view, so a place has the same colours in every window, at every quality and in every file. Only the mapping adapts, never the data. `gpu/develop.ts` applies the same formulas on the CPU for thumbnails. There are eight palettes (`gpu/palettes.ts`).
