@@ -2,7 +2,7 @@
 
 The explorer claims to show the Mandelbrot set down to 10^1000 and beyond. To be fast, it takes mathematical shortcuts and runs on the graphics processor. This page says how those shortcuts are checked against the slow, obvious computation.
 
-The new runs below used one frozen build of commit `d6bd8d9`. The code may have changed since. Repeat the runs to check the version you have.
+The challenge and the long dive below used one frozen build of 23 December 2026 (the commit "Let the end-to-end tests run on any build"). The code has changed since. Repeat the runs to check the version you have.
 
 ## What "correct" means here
 
@@ -105,6 +105,30 @@ Two of these numbers are weaker than they look. Samples were meant to be 0.2 s a
 
 `node tests/e2e/interaction.mjs` passed all its checks on the same build. It exercises mouse, keyboard, touch, the dive, bookmarks, typed coordinates, palettes, and recovery from a lost graphics context. Its exactness check is small (after the graphics context is restored). The large test of pixels at the edge of the interior is in the next section.
 
+## The installers
+
+The workflow `build` installs each package on a fresh virtual machine of GitHub, starts the application and checks it from the inside (`tests/e2e/desktop.mjs`). Results of 23 December 2026:
+
+| | Web view | Pixels exact | Dive in 25 s | Films |
+|---|---|---|---|---|
+| Windows, installer | WebView2 158, Direct3D 11 without a graphics card | 10^2: 30/30, 10^31: 26/26, 10^162: 29/29 | 7.1 octaves | H.264, VP9 |
+| Fedora 45, `.rpm` | WebKitGTK 2.54.5 | 10^2: 31/31, 10^31: 26/26, 10^162: 25/25 | 13.7 octaves | H.264, VP9 |
+| Ubuntu 22.04, AppImage | WebKitGTK 2.50.4 | 10^2: 29/29, 10^162: 27/27 | 8.2 octaves | VP9 only |
+
+Each run also made and saved a film, and entered and left fullscreen. These machines draw with the processor, so the speeds say nothing about a graphics card.
+
+## Speed, on a simulated graphics card
+
+No graphics card was at hand. `tests/e2e/hardware.mjs` therefore runs the real engine against a simulated clock, display and card. It answers one question: does the engine keep a card of a given speed busy, or does it waste time by itself?
+
+| Assumed card | Display | First view complete | Flight from the home view to 10^20 | Pictures per second |
+|---|---|---|---|---|
+| 5 · 10^9 steps per second | 1920x1080, 60 Hz | 0.65 s | there after 13.2 s | 56 to 60 |
+| 100 · 10^9 | 1920x1080, 60 Hz | 0.48 s | there after 4.3 s, complete after 4.4 s | 60 |
+| 500 · 10^9 | 3840x2160, 60 Hz | 0.65 s | there after 5.0 s, complete after 5.0 s | 59 to 60 |
+
+A step is one iteration of one pixel, weighted by the cost of the method in use. The rows stand roughly for a weak laptop chip, a gaming card of the middle class and a fast one. **That assignment is a guess.** The simulation leaves out driver overhead and shader compilation, and work outside of the graphics card looks faster than it is. Read the table as a test of the engine, not as a promise about your machine.
+
 ## Earlier results of the same engine
 
 These were measured before, and were **not repeated** for this page.
@@ -117,8 +141,9 @@ These were measured before, and were **not repeated** for this page.
 
 ## What was not tested
 
-- **Real graphics cards.** Everything here ran on an emulated GPU, on 4 processor cores shared with other work. Frame rates and speeds on real graphics cards are unknown. The times in the tables say little about your machine.
+- **Real graphics cards.** Everything here ran on an emulated GPU, on 4 processor cores shared with other work, or against a simulated card. Frame rates and speeds on real graphics cards are unknown. The times in the tables say little about your machine.
 - **Other graphics drivers.** Graphics processors differ in how they compute. Correctness on yours is not proven by this page. The button in the app checks it.
-- **Other browsers and systems** in the new runs. They used Chromium on Linux.
+- **Real Windows and Fedora computers.** The installers ran on virtual machines only.
+- **Firefox, and Safari on a Mac or iPhone.** The web version was tested in Chromium, and in WebKitGTK on Linux.
 - **Every pixel and every place.** The challenge follows one path. The checks are samples.
 - **Depths beyond 10^1000.**

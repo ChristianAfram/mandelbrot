@@ -77,6 +77,7 @@ npm install --no-save playwright && npx playwright install chromium
 npm run build
 npm run test:browser     # operates the page and exports pictures and a film
 npm run test:depth       # compares pixels from 10x to 10^1000 with exact arithmetic
+node tests/e2e/hardware.mjs --speed=100   # the engine against a simulated graphics card
 ```
 
 The scripts in `tests/e2e/` drive the built application in a real browser or the desktop window. Each file starts with its options.
