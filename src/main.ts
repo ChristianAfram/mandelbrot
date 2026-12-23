@@ -1,4 +1,5 @@
 import { App } from './app/app';
+import { decodeLink } from './app/link';
 import { platform } from './platform';
 import { h } from './ui/dom';
 import { Interface } from './ui/interface';
@@ -24,6 +25,12 @@ try {
   const ui = new Interface(app, root, surface);
   window.addEventListener('resize', () => app.engine.resize());
   app.engine.start();
+  // A link leads straight to its place, also when it arrives on a page that is open.
+  const follow = (): void => {
+    if (!app.studio.job && decodeLink(location.hash)) app.goTo(location.hash);
+  };
+  window.addEventListener('hashchange', follow);
+  follow();
   // The desktop application wants to know whether its window works.
   let since = 0;
   const watch = (now: number): void => {

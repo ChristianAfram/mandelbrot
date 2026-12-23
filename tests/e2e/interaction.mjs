@@ -4,9 +4,10 @@
  *   npm run build && node tests/e2e/interaction.mjs
  */
 
+import { fileURLToPath } from 'node:url';
 import { check, finish, open, settle } from './browser.mjs';
 
-const { browser, page, complaints } = await open({ width: 800, height: 500, quality: 'draft' });
+const { browser, context, page, complaints } = await open({ width: 800, height: 500, quality: 'draft' });
 const zoom = () => page.evaluate(() => __engine.camera.zoom);
 const state = () => page.evaluate(() => {
   const { camera } = __engine;
@@ -282,6 +283,52 @@ await openExport('film');
 check('without an encoder there is a sentence instead of the button',
   !(await page.isVisible('.panel button:has-text("Save film")')) && (await told('.panel-content')).includes('no video encoder'));
 await page.keyboard.press('Escape');
+await home();
+
+console.log('\nLinks');
+await page.keyboard.press('l');
+await page.click('#tab-coordinates');
+check('a page opened from a file offers no link', !(await page.isVisible('.panel button:has-text("Copy link")')));
+// The same build, as if it were a web site.
+const file = fileURLToPath(page.url().split('#')[0]);
+await context.route('https://explorer.test/**', (route) => route.fulfill({ contentType: 'text/html', path: file }));
+const visit = async (address) => {
+  const tab = await context.newPage();
+  tab.on('pageerror', (e) => complaints.push(e.message));
+  await tab.goto(address);
+  await tab.waitForFunction(() => window.__app);
+  await tab.evaluate(() => __app.set('quality', 'draft'));
+  return tab;
+};
+const there = (tab, octaves) => tab.waitForFunction((z) => __app.voyage.stage === 'idle' && Math.abs(__engine.camera.zoom - z) < 1e-3, octaves, { timeout: 180000 }).then(() => true, () => false);
+const deep = 40 * Math.log2(10);
+const site = await visit('https://explorer.test/index.html');
+await site.evaluate((t) => { __app.set('palette', 'abyss'); __app.goTo(t); }, typed);
+await there(site, deep);
+await site.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.__copied = text; }; });
+await site.keyboard.press('l');
+await site.click('#tab-coordinates');
+await site.click('.panel button:has-text("Copy link")');
+const link = await site.evaluate(() => window.__copied ?? '');
+const sent = await site.evaluate(() => __app.location);
+check('on the web the view can be copied as a link', link.startsWith('https://explorer.test/index.html#m1~') && link.length < 600, `${link.length} characters`);
+await site.close();
+
+const fresh = await visit(link);
+check('opening the link leads to the same place, digit for digit and in the same colours',
+  (await there(fresh, deep)) && (await fresh.evaluate(() => __app.location)) === sent && (await fresh.evaluate(() => __app.palette.id)) === 'abyss');
+await fresh.close();
+
+await page.fill('.panel textarea', link.slice(0, link.length / 2));
+await page.click('.panel button:has-text("Go there")');
+check('half a link is turned down', (await page.evaluate(() => __app.voyage.stage)) === 'idle' && (await told('#location-note')).includes('damaged'), await told('#location-note'));
+await page.fill('.panel textarea', link);
+await page.click('.panel button:has-text("Go there")');
+check('a pasted link leads there', (await there(page, deep)) && (await page.evaluate(() => __app.location)) === sent);
+await page.keyboard.press('Escape');
+await home();
+await page.evaluate((hash) => { location.hash = hash; }, link.slice(link.indexOf('#')));
+check('so does a link that arrives on the open page', await there(page, deep));
 await home();
 
 console.log('\nTrouble');
