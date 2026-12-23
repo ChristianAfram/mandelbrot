@@ -104,6 +104,7 @@ export async function shoot(engine: Engine, { course, config, fps, speed, title,
     watch.closing();
     await encoder.flush();
     if (failure !== null) throw failure;
+    stage.check();
     await mp4.finish();
     return true;
   } finally {

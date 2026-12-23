@@ -178,6 +178,12 @@ export class App {
     if (diving) this.onChange?.();
   }
 
+  /** Stand still, whatever was going on. */
+  hold(): void {
+    this.take();
+    this.engine.camera.halt();
+  }
+
   toggleDive(): void {
     if (this.autopilot.active) this.autopilot.stop();
     else {
