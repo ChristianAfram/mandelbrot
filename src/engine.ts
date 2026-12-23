@@ -19,7 +19,7 @@ import { coffset, type CPoint } from './math/bigfixed';
 import { Camera, type Place, type View } from './view/camera';
 import { Exposure } from './view/exposure';
 import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
-import { References } from './view/references';
+import { offsetLog2, REACH, References } from './view/references';
 import { ComputeClient } from './worker/client';
 
 export type QualityId = 'draft' | 'balanced' | 'high' | 'ultra';
@@ -367,8 +367,12 @@ export class Engine {
       const course = v === coming[coming.length - 1];
       const level = (course ? Math.max(pyramid.targetLevel(v), pyramid.finestLevel(view)) : pyramid.targetLevel(v)) + 1;
       if (level <= DIRECT_MAX) continue;
-      const radius = (Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale);
-      if (!refs.pick(v.center, level, Math.min(radius, 7000), true)) this.requestReference(course ? this.camera.focus : v.center, level);
+      const radius = Math.min((Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale), 7000);
+      if (refs.pick(v.center, level, radius, true)) continue;
+      // An orbit at the point the camera is heading for serves all the way there.
+      const { focus } = this.camera;
+      const direct = course && 2 ** (offsetLog2(focus, v.center) + level) + radius <= REACH;
+      this.requestReference(direct ? focus : v.center, level, radius);
     }
     let used = false;
     for (const u of iterator.units) {
@@ -379,9 +383,10 @@ export class Engine {
     if (used) refs.trim((r) => iterator.units.some((u) => u.job?.spec.reference === r), now);
   }
 
-  private requestReference(center: CPoint, level: number): void {
+  private requestReference(center: CPoint, level: number, radius = TILE / 2): void {
     const now = performance.now();
-    if (now - this.lastRequest < 120) return;
+    // One that serves the purpose may be on its way already.
+    if (now - this.lastRequest < 120 || this.refs.pick(center, level, radius, true)) return;
     this.lastRequest = now;
     this.refs.request(center, level + 64, 0, 4096);
   }

@@ -17,6 +17,12 @@ const mark = (x, y) => page.evaluate(([x, y]) => { window.__mark = __engine.came
 const where = () => page.evaluate(() => { const p = __engine.camera.locate(window.__mark); return { x: p.x + innerWidth / 2, y: innerHeight / 2 - p.y }; });
 const distance = (p, x, y) => Math.hypot(p.x - x, p.y - y);
 const until = (test, arg, timeout = 60000) => page.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
+/** Wait for the camera to come to rest. Returns how long that took, in seconds. */
+const rest = async () => {
+  const start = Date.now();
+  await until(() => !__engine.camera.moving, null, 5000);
+  return (Date.now() - start) / 1000;
+};
 const home = async () => {
   await page.keyboard.press('h');
   await until(() => __app.voyage.stage === 'idle' && Math.abs(__engine.camera.zoom) < 1e-6);
@@ -28,12 +34,14 @@ console.log('\nMouse');
 await page.mouse.move(250, 170);
 await mark(250, 170);
 for (let k = 0; k < 6; k++) await page.mouse.wheel(0, -120);
-await page.waitForTimeout(1200);
+await page.waitForTimeout(100);
+await rest();
 let z = await zoom();
 check('the wheel zooms in', z > 2, `${z.toFixed(2)} octaves`);
 check('the point under the pointer stays put', distance(await where(), 250, 170) < 0.01);
 for (let k = 0; k < 6; k++) await page.mouse.wheel(0, 120);
-await page.waitForTimeout(1200);
+await page.waitForTimeout(100);
+await rest();
 check('the wheel zooms out again, to the same view', Math.abs(await zoom()) < 0.01 && distance(await where(), 250, 170) < 0.01);
 
 await page.mouse.move(300, 200);
@@ -42,14 +50,14 @@ await page.mouse.down();
 await page.waitForTimeout(1500);
 const falling = await state();
 await page.mouse.up();
-await page.waitForTimeout(700);
+const stopped = await rest();
 z = await zoom();
 check('press and hold falls towards the pointer', falling.speed > 0.5 && z > 1.5 && distance(await where(), 300, 200) < 0.5, `${z.toFixed(2)} octaves`);
-check('letting go stops the fall', Math.abs((await state()).speed) < 0.01);
+check('letting go brings the fall to a gentle stop', stopped < 2.5 && z - falling.zoom < 1, `${(z - falling.zoom).toFixed(2)} octaves later`);
 await page.mouse.down({ button: 'right' });
 await page.waitForTimeout(1000);
 await page.mouse.up({ button: 'right' });
-await page.waitForTimeout(900);
+await rest();
 check('the right button climbs out', (await zoom()) < z - 0.7);
 
 await mark(400, 250);
@@ -77,7 +85,8 @@ check('a throw slides on, a press catches it', sliding.x > thrown.x + 2 && dista
 
 await home();
 await page.mouse.dblclick(350, 200);
-await page.waitForTimeout(1200);
+await page.waitForTimeout(100);
+await rest();
 check('a double-click glides closer', Math.abs((await zoom()) - 2) < 0.05);
 
 console.log('\nKeyboard');

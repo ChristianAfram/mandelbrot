@@ -31,7 +31,10 @@ function playwright() {
   }
 }
 
-/** Open the application. Everything it complains about ends up in `complaints`. */
+/**
+ * Open the application. Everything it complains about ends up in `complaints`.
+ * @param {{ width?: number, height?: number, quality?: string, touch?: boolean, storage?: object }} [setup]
+ */
 export async function open({ width, height, quality, touch = false, storage } = {}) {
   if (!existsSync(fileURLToPath(PAGE))) {
     console.error('There is no build yet. Run: npm run build');
