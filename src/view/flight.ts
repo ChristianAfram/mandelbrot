@@ -21,6 +21,8 @@ export class Flight {
   readonly length: number;
   readonly duration: number;
   private time = 0;
+  /** Real time since the start. */
+  private elapsed = 0;
   private readonly from: CPoint;
   private readonly to: CPoint;
   private readonly z0: number;
@@ -98,8 +100,18 @@ export class Flight {
     return (this.at(this.time + h).zoom - this.at(this.time).zoom) / h;
   }
 
-  advance(dt: number): Place {
-    this.time += dt;
+  /**
+   * Least pace. A flight slows down so that the picture can keep up, but where that
+   * would take for ever, a rough picture on the way is better than no arrival.
+   */
+  get urge(): number {
+    return Math.min(0.7, Math.max(0, (this.elapsed / this.duration - 1.2) * 0.6));
+  }
+
+  /** @param pace 0..1, speed relative to the planned one. */
+  advance(dt: number, pace = 1): Place {
+    this.elapsed += dt;
+    this.time += dt * pace;
     return this.at(this.time);
   }
 

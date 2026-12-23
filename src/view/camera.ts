@@ -251,7 +251,7 @@ export class Camera {
   /** @param pace 0..1, throttles autonomous motion when rendering cannot keep up. */
   update(dt: number, pace: number): void {
     if (this.flight) {
-      const p = this.flight.advance(dt * Math.max(0.02, pace));
+      const p = this.flight.advance(dt, Math.max(0.02, pace));
       this.center = p.center;
       this.zoom = p.zoom;
       this.roll = p.roll;
