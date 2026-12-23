@@ -82,9 +82,12 @@ const film = (at) => page.evaluate(async ([time, compare]) => {
   const { duration, videoWidth: w, videoHeight: h } = video;
   video.currentTime = time < 0 ? duration + time : time;
   await new Promise((r) => { video.onseeked = r; });
-  // Being there does not mean that the picture is decoded.
-  while (video.readyState < 2) await new Promise((r) => setTimeout(r, 50));
-  const picture = await createImageBitmap(video);
+  // Being there does not mean that the picture is decoded, and not even readyState can be relied on.
+  let picture = null;
+  for (let k = 0; !picture; k++) {
+    picture = await createImageBitmap(video).catch((e) => { if (k > 200) throw e; });
+    if (!picture) await new Promise((r) => setTimeout(r, 50));
+  }
   URL.revokeObjectURL(video.src);
   return { duration, w, h, ...(0, eval)(compare)(picture, window.seen) };
 }, [at, COMPARE]);

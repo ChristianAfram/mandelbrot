@@ -7,6 +7,8 @@
  * Options, for all scripts:
  *   --channel=msedge   use an installed Chrome or Edge instead of Playwright's Chromium
  *   --headed           show the window; needed on most systems to run on the real GPU
+ *   --angle=gl-egl     another way to the graphics driver; on Linux without a GPU, this one
+ *                      leads to Mesa's software driver, which offers timer queries
  *   --size=1280x720    size of the page
  *   --quality=draft    draft, balanced, high or ultra
  *   --page=file.html   test this build instead of dist/index.html
@@ -22,7 +24,7 @@ export const options = Object.fromEntries(process.argv.slice(2).filter((a) => a.
   return [k, v ?? true];
 }));
 
-const PAGE = options.page ? pathToFileURL(resolve(String(options.page))) : new URL('../../dist/index.html', import.meta.url);
+export const PAGE = options.page ? pathToFileURL(resolve(String(options.page))) : new URL('../../dist/index.html', import.meta.url);
 
 export function playwright() {
   try {
@@ -46,7 +48,10 @@ export async function open({ width, height, quality, touch = false, storage } = 
   const browser = await playwright().chromium.launch({
     headless: !options.headed,
     ...(options.channel && { channel: options.channel }),
-    args: options.headed ? ['--ignore-gpu-blocklist'] : [],
+    args: [
+      ...(options.headed || options.angle ? ['--ignore-gpu-blocklist'] : []),
+      ...(options.angle ? [`--use-angle=${options.angle}`, '--disable-gpu-sandbox'] : []),
+    ],
   });
   const context = await browser.newContext({ viewport: { width: w || width || 640, height: h || height || 400 }, hasTouch: touch, storageState: storage });
   const page = await context.newPage();

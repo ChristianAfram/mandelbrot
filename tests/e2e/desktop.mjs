@@ -103,6 +103,36 @@ try {
   check('The native core is in use', about.native);
   check('Planning runs in a worker', about.threaded);
 
+  // Direct3D's compiler can work on large shaders for a long time, and the first start has to wait for it.
+  const compiled = await app.run(async () => {
+    const { gl, iterator } = window.__engine;
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    const start = performance.now();
+    const copies = iterator.programs.map(({ label, handle }) => {
+      const copy = gl.createProgram();
+      for (const old of gl.getAttachedShaders(handle)) {
+        const shader = gl.createShader(gl.getShaderParameter(old, gl.SHADER_TYPE));
+        // No cache has seen this source before.
+        gl.shaderSource(shader, `${gl.getShaderSource(old)}\nconst float NEW = ${Math.random()};\n`);
+        gl.compileShader(shader);
+        gl.attachShader(copy, shader);
+      }
+      gl.linkProgram(copy);
+      return { label, copy, seconds: 0 };
+    });
+    while (copies.some((c) => !c.seconds)) {
+      await new Promise((r) => setTimeout(r, 10));
+      for (const c of copies) {
+        if (c.seconds || (parallel && !gl.getProgramParameter(c.copy, parallel.COMPLETION_STATUS_KHR))) continue;
+        if (!gl.getProgramParameter(c.copy, gl.LINK_STATUS)) throw new Error(`${c.label} does not compile`);
+        c.seconds = (performance.now() - start) / 1000;
+        gl.deleteProgram(c.copy);
+      }
+    }
+    return copies.map((c) => `${c.label} ${c.seconds.toFixed(1)} s`).join(', ');
+  });
+  console.log(`Compiled anew: ${compiled}`);
+
   // The web view of Linux has its video encoders from GStreamer, which the installers must bring along.
   const codecs = await app.run(async () => {
     const can = async (codec, more) => {
