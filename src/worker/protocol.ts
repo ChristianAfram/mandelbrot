@@ -1,3 +1,6 @@
+import type { Leg, Nucleus } from '../explore/planner';
+import type { Preview } from '../explore/preview';
+import type { Destination, DiscoverArgs, Find, LegArgs, PreviewArgs, ScanArgs } from '../explore/service';
 import type { CPoint } from '../math/bigfixed';
 import type { OrbitEnd } from '../math/orbit';
 
@@ -50,7 +53,18 @@ export interface VerifyResult {
 
 /** Remote calls: name → [arguments, result]. */
 export interface Calls {
+  /** Iterate points with plain arbitrary-precision arithmetic. */
   verify: [VerifyArgs, VerifyResult[]];
+  /** Plan the next stretch of a dive. */
+  leg: [LegArgs, Leg | null];
+  /** Find the most prominent minibrots in a view. */
+  scan: [ScanArgs, Find[]];
+  /** Bring one of them to full precision. */
+  resolve: [Find, Nucleus | null];
+  /** Invent a destination. */
+  discover: [DiscoverArgs, Destination | null];
+  /** Render a thumbnail. */
+  preview: [PreviewArgs, Preview];
 }
 
 export type ToWorker =

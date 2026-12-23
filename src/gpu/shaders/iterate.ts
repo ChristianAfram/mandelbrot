@@ -17,13 +17,12 @@ uniform vec4 uC[${MAX_SLOTS}];
 uniform vec4 uD[${MAX_SLOTS}];
 uniform vec4 uE[${MAX_SLOTS}];
 uniform vec2 uAtlas;
-uniform float uTile;
 flat out vec4 vA;       /* δc of the slot's first pixel (mantissa), pixel size (mantissa), log2 max|δc| */
 flat out ivec4 vB;      /* exponent of δc, iteration limit (negative: first pass), slot origin */
 flat out float vInterior;
 flat out vec4 vC;       /* boundary of the main cardioid or period-2 disc: value, gradient, 1 if relevant */
-flat out vec4 vD;       /* its terms of second */
-flat out vec4 vE;       /* and higher order */
+flat out vec4 vD;       /* its terms of second order; width of the area in use */
+flat out vec4 vE;       /* and of higher order; height of the area in use */
 void main() {
   vA = uA[gl_InstanceID];
   vB = uB[gl_InstanceID];
@@ -33,14 +32,34 @@ void main() {
   /* Exterior orbits can shrink like n^-2 while passing a parabolic point. */
   vInterior = -(24.0 + 2.0 * log2(float(abs(vB.y)) + 1.0));
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vec2 p = (vec2(vB.zw) + corner * uTile) / uAtlas;
+  vec2 p = (vec2(vB.zw) + corner * vec2(vD.w, vE.w)) / uAtlas;
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+/**
+ * Membership is proven in one of two ways. Orbits inside a component converge to
+ * an attracting cycle, so the multiplier along the orbit eventually collapses.
+ * Close to the edge of a component that takes for ever; there the cycle itself is
+ * found: when the orbit returns to where it has been p iterations ago, Newton's
+ * method solves f^p(w) = w, and |λ| < 1 for the multiplier λ of that cycle proves
+ * that the point belongs to the set. A hunt runs inside the ordinary loop, takes
+ * its steps from the same budget, and leaves the state untouched if it fails.
+ */
 const IO = /* glsl */ `
 uniform usampler2D uS0;
 uniform usampler2D uS1;
+uniform usampler2D uWhere;
+uniform int uPool;        /* first row of the pool of packed pixels; −1 when whole tiles are drawn */
 uniform int uSteps;
+/* Newton correction g / (1 − λ) */
+vec2 correction(vec2 g, vec2 lam) {
+  vec2 q = vec2(1.0 - lam.x, -lam.y);
+  return vec2(g.x * q.x + g.y * q.y, g.y * q.x - g.x * q.y) / max(dot(q, q), 1e-20);
+}
+/* Distance of |λ| from 1 that rounding cannot fake. */
+float margin(int p) { return 1e-4 + 3e-7 * float(p); }
+#define HUNTS 3           /* per pass */
+#define NEWTON 14         /* most corrections per hunt */
 flat in vec4 vA;
 flat in ivec4 vB;
 flat in float vInterior;
@@ -49,13 +68,15 @@ flat in vec4 vD;
 flat in vec4 vE;
 layout(location = 0) out uvec4 o0;
 layout(location = 1) out uvec4 o1;
+/* Which texel of the tile is being worked on. */
+ivec2 texel(ivec2 p) { return uPool < 0 ? p - vB.zw : ivec2(texelFetch(uWhere, p - ivec2(0, uPool), 0).xy); }
 `;
 
 /** Strategy 1 — plain float32 iteration, for magnifications where that is exact enough. */
 export const ITERATE_DIRECT = HEADER + COMPLEX + IO + /* glsl */ `
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  vec2 c = vA.xy + vec2(p - vB.zw) * vA.z;
+  vec2 c = vA.xy + vec2(texel(p)) * vA.z;
   float px = vA.z;
   int limit = abs(vB.y);
   vec2 z = vec2(0.0), D = vec2(0.0);
@@ -92,16 +113,62 @@ void main() {
 
   if (status == ACTIVE) {
     float r2 = dot(z, z);
+    /* Where the orbit was some iterations ago, for spotting a return. */
+    vec2 anchor = z;
+    int since = 0, window = max(128, n >> 2), hunts = HUNTS;
+    float near = 1e-3;
+    /* The hunt: period under test, iterations left in it, state to go back to. */
+    int period = 0, left = 0, tries = 0;
+    vec2 start = vec2(0.0), last = vec2(0.0), keepZ = vec2(0.0), keepD = vec2(0.0);
+
     for (int i = 0; i < uSteps; i++) {
-      if (n >= limit) break;
-      if (n > 0) L += 1.0 + 0.5 * log2(max(r2, 1e-37));
-      D = 2.0 * cmul(z, D) + vec2(px, 0.0);
-      z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
-      n++;
-      r2 = dot(z, z);
-      if (!(r2 <= B2)) { status = ESCAPED; break; }
-      if (L < vInterior) { status = INTERIOR; break; }
+      if (period == 0) {
+        if (n >= limit) break;
+        if (n > 0) L += 1.0 + 0.5 * log2(max(r2, 1e-37));
+        D = 2.0 * cmul(z, D) + vec2(px, 0.0);
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        n++;
+        since++;
+        r2 = dot(z, z);
+        if (!(r2 <= B2)) { status = ESCAPED; break; }
+        if (L < vInterior) { status = INTERIOR; break; }
+        vec2 d = z - anchor;
+        if (hunts > 0 && dot(d, d) < near && uSteps - i > 9 * since) {
+          period = left = since;
+          tries = 0;
+          hunts--;
+          keepZ = start = z;
+          keepD = D;
+          D = vec2(1.0, 0.0);
+        } else if (since >= window) {
+          anchor = z;
+          since = 0;
+          window *= 2;
+        }
+      } else {
+        D = 2.0 * cmul(z, D);
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        if (--left > 0) continue;
+        float slack = 1.0 - length(D);
+        bool settled = tries > 0 && distance(D, last) < 0.2 * abs(slack);
+        if (settled && slack > margin(period)) { status = INTERIOR; break; }
+        if (settled || tries >= NEWTON || !(dot(D, D) <= 4.0) || !(dot(z, z) <= 16.0)) {
+          /* A repelling cycle or none at all. */
+          z = anchor = keepZ;
+          D = keepD;
+          r2 = dot(z, z);
+          since = period = 0;
+          near *= 0.05;
+        } else {
+          tries++;
+          last = D;
+          z = start += correction(z - start, D);
+          D = vec2(1.0, 0.0);
+          left = period;
+        }
+      }
     }
+    if (period > 0 && status == ACTIVE) { z = keepZ; D = keepD; }
   }
   o0 = floatBitsToUint(vec4(z, D));
   o1 = uvec4(0u, uint(n), status << 28, floatBitsToUint(L));
@@ -135,7 +202,7 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   int dcE = vB.x;
   int limit = abs(vB.y);
-  vec2 dc = vA.xy + vec2(p - vB.zw) * vA.z;
+  vec2 dc = vA.xy + vec2(texel(p)) * vA.z;
   float px = vA.z;
 
   vec2 w = vec2(0.0), D = vec2(0.0);
@@ -168,7 +235,8 @@ void main() {
   float q = exp2i(dcE - e);
   vec2 cs = dc * q;
   float ps = px * q;
-  #define RENORM(a) { int k = exponent(a); float r = exp2i(-k); w *= r; D *= r; e += k; s = exp2i(e); q = exp2i(dcE - e); cs = dc * q; ps = px * q; }
+  #define SCALE { s = exp2i(e); q = exp2i(dcE - e); cs = dc * q; ps = dpx * q; }
+  #define RENORM(a) { int k = exponent(a); float r = exp2i(-k); w *= r; D *= r; e += k; SCALE }
 #else
   /* The whole computation fits in the float range: fold the exponent away. */
   float unit = exp2i(dcE);
@@ -178,10 +246,24 @@ void main() {
 
   vec4 Z = orbitAt(m);
 
+  /* Iterations until the limit, or until the end of the period under test. */
+  int left = limit - n;
+  /* Returns are looked for at rebasing, when the orbit is closest to zero and δ
+     holds its full value, so nothing is lost to cancellation. */
+  vec2 anchor = vec2(0.0);
+  int anchorE = 0, anchorN = -1, anchorI = 0, window = max(64, n >> 2), hunts = HUNTS;
+  float near = 4e-3;
+  int period = 0, tries = 0;
+  vec2 start = vec2(0.0), last = vec2(0.0), keepW = vec2(0.0), keepD = vec2(0.0);
+  int startE = 0, keepE = 0, keepN = 0;
+  float keepL = 0.0, dpx = px;
+  #define SAVE { keepW = w; keepD = D; keepE = e; keepN = n; keepL = L; }
+  #define RESTORE { w = keepW; D = keepD; e = keepE; n = keepN; L = keepL; m = 0; }
+
   for (int i = 0; i < uSteps; i++) {
     /* A closed orbit always rebases on its last entry, so waiting here can only
        mean that the rest of the orbit has not arrived from the worker yet. */
-    if (n >= limit || m >= uLast) break;
+    if (left <= 0 || m >= uLast) break;
 
     bool jumped = false;
     if (m > 0 && ((m - 1) & ${(1 << BLA_MIN_LEVEL) - 1}) == 0) {
@@ -195,7 +277,7 @@ void main() {
       vec4 t = vec4(0.0);
       for (int lev = ${BLA_MIN_LEVEL}; lev <= uTop; lev++) {
         int len = 1 << lev;
-        if ((a & (len - 1)) != 0 || m + len > uLast) break;
+        if ((a & (len - 1)) != 0 || m + len > uLast || len > left) break;
         int sl = ((((a >> lev) << 1) + 1) << (lev - ${BLA_MIN_LEVEL})) - 1;
         vec4 r = blaAt(2 * sl + 1);
         if (!(ld < r.z && vA.w < r.w)) break;
@@ -208,18 +290,19 @@ void main() {
         int en = max(ea, eb);
         float fa = exp2i(ea - en), fb = exp2i(eb - en);
         w = cmul(ab.xy, w) * fa + cmul(ab.zw, dc) * fb;
-        D = cmul(ab.xy, D) * fa + ab.zw * (px * fb);
+        D = cmul(ab.xy, D) * fa + ab.zw * (dpx * fb);
         e = en;
         float pk = peak(w, D);
         if (pk > 0.0) RENORM(pk)
 #else
         float fa = exp2i(int(t.x)), fb = exp2i(int(t.y));
         w = cmul(ab.xy, w) * fa + cmul(ab.zw, dc) * fb;
-        D = cmul(ab.xy, D) * fa + ab.zw * (px * fb);
+        D = cmul(ab.xy, D) * fa + ab.zw * (dpx * fb);
 #endif
         L += t.x + 0.5 * log2(max(dot(ab.xy, ab.xy), 1e-37));
         m += span;
         n += span;
+        left -= span;
         jumped = true;
       }
     }
@@ -243,14 +326,11 @@ void main() {
         int ea = e + et;
         int en = max(ea, dcE);
         float fa = exp2i(ea - en), fb = exp2i(dcE - en);
-        D = cmul(z2, D) * fa + vec2(px * fb, 0.0);
+        D = cmul(z2, D) * fa + vec2(dpx * fb, 0.0);
         w = cmul(T, w) * fa + dc * fb;
         if (n > 0) L += float(et) + 0.5 * log2(max(dot(z2, z2), 1e-37));
         e = en;
-        s = exp2i(e);
-        q = exp2i(dcE - e);
-        cs = dc * q;
-        ps = px * q;
+        SCALE
       }
       float pk = peak(w, D);
       if ((pk > 4.29e9 || pk < 2.33e-10) && pk > 0.0) RENORM(pk)
@@ -258,15 +338,16 @@ void main() {
       vec2 zm = Z.z == 0.0 ? Z.xy : Z.xy * exp2i(int(Z.z));
       vec2 T = 2.0 * zm + w;
       vec2 z2 = T + w;
-      D = cmul(z2, D) + vec2(px, 0.0);
+      D = cmul(z2, D) + vec2(dpx, 0.0);
       w = cmul(T, w) + dc;
       if (n > 0) L += 0.5 * log2(max(dot(z2, z2), 1e-37));
 #endif
       m++;
       n++;
+      left--;
     }
 
-    if (L < vInterior) { status = INTERIOR; break; }
+    if (period == 0 && L < vInterior) { status = INTERIOR; break; }
 
     /* Full value z = Z + δ. */
     Z = orbitAt(m);
@@ -287,9 +368,39 @@ void main() {
     float r2 = dot(z, z);
     if (ec > -30) {
       float g = exp2i(ec);
-      if (!(r2 * g * g <= B2)) { status = ESCAPED; w = z * g; break; }
+      if (!(r2 * g * g <= B2)) {
+        if (period == 0) { status = ESCAPED; w = z * g; break; }
+        left = 0;
+      }
     }
-    if (r2 < dot(d, d) || (m == uLast && uClosed)) {
+    bool home = r2 < dot(d, d) || (m == uLast && uClosed);
+    if (period > 0 && left <= 0) {
+      /* λ and the miss f^p(w) − w, both relative to the scale of w. */
+      vec2 lam = D * exp2i(e - startE);
+      vec2 miss = z * exp2i(ec - startE) - start;
+      float slack = 1.0 - length(lam);
+      bool settled = tries > 0 && distance(lam, last) < 0.2 * abs(slack);
+      if (settled && slack > margin(period)) { status = INTERIOR; break; }
+      if (settled || tries >= NEWTON || e - startE > 100 || !(dot(lam, lam) <= 4.0) || !(dot(miss, miss) <= 256.0)) {
+        RESTORE
+        dpx = px;
+        SCALE
+        period = 0;
+        left = limit - n;
+        anchorN = -1;
+        near *= 0.05;
+      } else {
+        tries++;
+        last = lam;
+        w = start += correction(miss, lam);
+        D = vec2(1.0, 0.0);
+        e = startE;
+        m = 0;
+        left = period;
+        SCALE
+      }
+      Z = orbitAt(0);
+    } else if (home) {
       w = z;
       D *= f;
       e = ec;
@@ -297,18 +408,87 @@ void main() {
       float pk = peak(w, D);
       if (pk > 0.0) RENORM(pk)
       Z = orbitAt(0);
+      if (period == 0 && hunts > 0) {
+        int gone = n - anchorN;
+        vec2 miss = w * exp2i(e - anchorE) - anchor;
+        if (anchorN >= 0 && abs(e - anchorE) < 60 && dot(miss, miss) < near * dot(anchor, anchor) && uSteps - i > 9 * (i - anchorI)) {
+          SAVE
+          /* Give w a mantissa near one; D then counts in units of w. */
+          int k = exponent(max(max(abs(w.x), abs(w.y)), 1e-37));
+          w *= exp2i(-k);
+          e += k;
+          start = w;
+          startE = e;
+          D = vec2(1.0, 0.0);
+          dpx = 0.0;
+          SCALE
+          period = left = gone;
+          tries = 0;
+          hunts--;
+        } else if (anchorN < 0 || gone >= window) {
+          if (anchorN >= 0) window *= 2;
+          anchor = w;
+          anchorE = e;
+          anchorN = n;
+          anchorI = i;
+        }
+      }
     }
 #else
     vec2 z = (Z.z == 0.0 ? Z.xy : Z.xy * exp2i(int(Z.z))) + w;
     float r2 = dot(z, z);
-    if (!(r2 <= B2)) { status = ESCAPED; w = z; break; }
-    if (r2 < dot(w, w) || (m == uLast && uClosed)) {
+    if (!(r2 <= B2)) {
+      if (period == 0) { status = ESCAPED; w = z; break; }
+      left = 0;
+    }
+    bool home = r2 < dot(w, w) || (m == uLast && uClosed);
+    if (period > 0 && left <= 0) {
+      vec2 miss = z - start;
+      float slack = 1.0 - length(D);
+      bool settled = tries > 0 && distance(D, last) < 0.2 * abs(slack);
+      if (settled && slack > margin(period)) { status = INTERIOR; break; }
+      if (settled || tries >= NEWTON || !(dot(D, D) <= 4.0) || !(dot(miss, miss) <= 16.0)) {
+        RESTORE
+        dpx = px;
+        period = 0;
+        left = limit - n;
+        anchorN = -1;
+        near *= 0.05;
+      } else {
+        tries++;
+        last = D;
+        w = start += correction(miss, D);
+        D = vec2(1.0, 0.0);
+        m = 0;
+        left = period;
+      }
+      Z = orbitAt(0);
+    } else if (home) {
       w = z;
       m = 0;
       Z = orbitAt(0);
+      if (period == 0 && hunts > 0) {
+        int gone = n - anchorN;
+        vec2 miss = w - anchor;
+        if (anchorN >= 0 && dot(miss, miss) < near * dot(anchor, anchor) && uSteps - i > 9 * (i - anchorI)) {
+          SAVE
+          start = w;
+          D = vec2(1.0, 0.0);
+          dpx = 0.0;
+          period = left = gone;
+          tries = 0;
+          hunts--;
+        } else if (anchorN < 0 || gone >= window) {
+          if (anchorN >= 0) window *= 2;
+          anchor = w;
+          anchorN = n;
+          anchorI = i;
+        }
+      }
     }
 #endif
   }
+  if (period > 0 && status == ACTIVE) RESTORE     /* out of steps: resume the orbit next time */
 
   o0 = floatBitsToUint(vec4(w, D));
 #if EXTENDED

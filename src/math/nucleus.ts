@@ -144,15 +144,21 @@ export function* newtonStep(c: CPoint, period: number): Task<NewtonState> {
   return { c: next, stepLog2: step, converged: step < -(c.prec - 12) };
 }
 
-/** Newton iteration to full precision. Returns null if it wanders or stalls. */
-export function* solveNucleus(c: CPoint, period: number, prec: number, maxDriftLog2: number, maxSteps = 64): Task<CPoint | null> {
+/**
+ * Newton iteration to full precision. Returns null if it wanders or stalls.
+ * @param sizeLog2 size of the minibrot, if known. Newton converges quadratically
+ *                 from anywhere inside it, which saves the last evaluation.
+ */
+export function* solveNucleus(
+  c: CPoint, period: number, prec: number, maxDriftLog2: number, sizeLog2 = -Infinity, maxSteps = 64,
+): Task<CPoint | null> {
   let cur = crescale(c, prec);
   let prev = Infinity;
   for (let i = 0; i < maxSteps; i++) {
     const s = yield* newtonStep(cur, period);
     if (s.stepLog2 > maxDriftLog2 + 1) return null;
     cur = s.c;
-    if (s.converged) return cur;
+    if (s.converged || 2 * s.stepLog2 - sizeLog2 < -(prec - 8)) return cur;
     // Rounding floor: corrections have stopped shrinking near full precision.
     if (s.stepLog2 > prev - 1 && s.stepLog2 < -(prec * 0.8)) return cur;
     prev = s.stepLog2;

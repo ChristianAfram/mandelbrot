@@ -57,11 +57,22 @@ export class References {
     return best;
   }
 
+  /** Make sure the orbit of a nucleus is loaded or on its way, and keep it from being evicted. */
+  hold(center: CPoint, period: number, now: number): GpuReference {
+    let ref = this.list.find((r) => r.period === period && r.prec === center.prec && r.center.re === center.re && r.center.im === center.im);
+    ref ??= this.start(center, period, 0);
+    ref.lastUsed = now;
+    return ref;
+  }
+
   /** Start computing an orbit. `depth` is the deepest level it should serve. */
   request(point: CPoint, depth: number, period: number, length: number): GpuReference {
-    const prec = Math.max(precisionFor(depth), 128);
     // Offsets are measured from exactly the point whose orbit is computed.
-    const center = crescale(point, prec);
+    return this.start(crescale(point, Math.max(precisionFor(depth), 128)), period, length);
+  }
+
+  private start(center: CPoint, period: number, length: number): GpuReference {
+    const { prec } = center;
     const id = allocateId();
     const ref = new GpuReference(this.gl, id, center, prec, period);
     ref.lastUsed = performance.now();

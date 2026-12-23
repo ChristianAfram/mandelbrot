@@ -3,6 +3,8 @@
  * on the main thread in the same short slices.
  */
 
+import { explorer, OrbitCache } from '../explore/service';
+import { crescale } from '../math/bigfixed';
 import { escapeExact } from '../math/escape';
 import { ReferenceOrbit } from '../math/orbit';
 import { slice, type Task } from '../math/task';
@@ -27,16 +29,26 @@ function takeChunk(id: number, orbit: ReferenceOrbit, from: number, ms: number):
   };
 }
 
+/** A finished orbit in one piece. */
+function wholeChunk(id: number, orbit: ReferenceOrbit): OrbitChunk {
+  const { bla, length } = orbit;
+  return {
+    id, from: 0, to: length, orbit: orbit.packTexels(0, length),
+    slotFrom: 0, slotTo: bla.slots, bla: bla.table.slice(0, bla.slots * 8),
+    lateSlots: new Int32Array(0), lateBla: new Float32Array(0), end: orbit.end, ms: 0,
+  };
+}
+
 function* verify(args: VerifyArgs): Task<VerifyResult[]> {
   const out: VerifyResult[] = [];
   for (const p of args.points) out.push(yield* escapeExact({ re: p.re, im: p.im, prec: args.prec }, args.prec, args.maxIter));
   return out;
 }
 
-const calls: { [K in keyof Calls]: (args: Calls[K][0]) => Task<Calls[K][1]> } = { verify };
-
 export function serve(post: Post): (message: ToWorker) => void {
   const scheduler = new Scheduler();
+  const cache = new OrbitCache();
+  const calls: { [K in keyof Calls]: (args: Calls[K][0]) => Task<Calls[K][1]> } = { verify, ...explorer(cache) };
   const orbits = new Map<number, { orbit: ReferenceOrbit; target: number; sent: number }>();
 
   function* stream(id: number): Task<void> {
@@ -65,6 +77,13 @@ export function serve(post: Post): (message: ToWorker) => void {
   };
   const fail = (id: number, e: unknown): void => post({ type: 'error', id, message: e instanceof Error ? e.message : String(e) }, []);
   const open = (r: OrbitRequest): void => {
+    // The planner may have computed this very orbit already.
+    const ready = r.period > 0 ? cache.peek(crescale(r.center, r.prec), r.period) : null;
+    if (ready) {
+      const chunk = wholeChunk(r.id, ready);
+      post({ type: 'chunk', chunk }, [chunk.orbit.buffer, chunk.bla.buffer]);
+      return;
+    }
     orbits.set(r.id, { orbit: new ReferenceOrbit(r.center, r.prec, r.period), target: r.target, sent: 0 });
     resume(r.id);
   };

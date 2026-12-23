@@ -29,6 +29,8 @@ export interface PixelResult {
   nu: number;
   /** log2 of the exterior distance estimate, in units of the pixel size. */
   logDE: number;
+  /** Direction in which the potential rises, radians. */
+  angle: number;
   /** Loop passes actually executed (BLA jumps count once). */
   steps: number;
 }
@@ -118,7 +120,7 @@ function rel(k: number): number {
 }
 
 export class Perturbation {
-  readonly result: PixelResult = { status: Status.Unresolved, n: 0, nu: 0, logDE: 0, steps: 0 };
+  readonly result: PixelResult = { status: Status.Unresolved, n: 0, nu: 0, logDE: 0, angle: 0, steps: 0 };
 
   constructor(readonly orbit: ReferenceOrbit) {}
 
@@ -310,6 +312,7 @@ export class Perturbation {
         out.n = n;
         out.nu = n + 1 - Math.log2(logR / BAILOUT_LOG2);
         out.logDE = logR + Math.log2(logR * Math.LN2) - (e + 0.5 * Math.log2(Dx * Dx + Dy * Dy));
+        out.angle = Math.atan2(zy * Dx - zx * Dy, zx * Dx + zy * Dy);
         out.steps = steps;
         return out;
       }

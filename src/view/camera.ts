@@ -53,8 +53,12 @@ export class Camera {
   anchorX = 0;
   anchorY = 0;
 
-  /** Point the camera is steering towards, if any. */
+  /** Point the camera is steering towards, if any, and where on screen it should come to rest. */
   target: CPoint | null = null;
+  aimX = 0;
+  aimY = 0;
+  /** Eagerness of the steering, 1/s. */
+  steerRate = 1.15;
   flight: Flight | null = null;
 
   private panX = 0;
@@ -114,6 +118,16 @@ export class Camera {
     const [dx, dy] = this.toPlane(x, y, this.scale);
     const { re, im, prec } = this.center;
     return { re: re + bigFromFloatExp(dx, prec), im: im + bigFromFloatExp(dy, prec), prec };
+  }
+
+  /** log2 of half the shorter side of the view, in plane units. */
+  get radiusLog2(): number {
+    return Math.log2(Math.min(this.w, this.h) / 2) - this.scale;
+  }
+
+  /** The zoom at which radiusLog2 takes the given value. */
+  zoomForRadius(radiusLog2: number): number {
+    return Math.log2(Math.min(this.w, this.h) / 2) - radiusLog2 - this.homeScale;
   }
 
   /** The plane point that the current motion leaves in place, or is heading for. */
@@ -189,6 +203,8 @@ export class Camera {
   release(): void {
     this.target = null;
     this.flight = null;
+    this.aimX = 0;
+    this.aimY = 0;
     this.steerX = 0;
     this.steerY = 0;
   }
@@ -276,9 +292,9 @@ export class Camera {
       this.target = null;
       return;
     }
-    const omega = 1.15;
-    this.steerX += (-omega * omega * x - 2 * omega * this.steerX) * dt;
-    this.steerY += (-omega * omega * y - 2 * omega * this.steerY) * dt;
+    const omega = this.steerRate;
+    this.steerX += (omega * omega * (this.aimX - x) - 2 * omega * this.steerX) * dt;
+    this.steerY += (omega * omega * (this.aimY - y) - 2 * omega * this.steerY) * dt;
     x += this.steerX * dt;
     y += this.steerY * dt;
     this.zoom = Math.max(-1, this.zoom + this.zoomSpeed * dt);
@@ -297,8 +313,9 @@ export class Camera {
     let center = this.center;
     if (this.target) {
       const { x, y } = this.locate(this.target);
-      const left = Math.exp(-1.15 * lead) * (1 + 1.15 * lead);
-      const [dx, dy] = this.toPlane(x * left, y * left, scale);
+      const q = this.steerRate * lead;
+      const left = Math.exp(-q) * (1 + q);
+      const [dx, dy] = this.toPlane(this.aimX + (x - this.aimX) * left, this.aimY + (y - this.aimY) * left, scale);
       const t = crescale(this.target, Math.max(this.center.prec, precisionFor(scale + 32)));
       center = { re: t.re - bigFromFloatExp(dx, t.prec), im: t.im - bigFromFloatExp(dy, t.prec), prec: t.prec };
     } else {

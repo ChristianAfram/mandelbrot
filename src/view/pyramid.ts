@@ -243,11 +243,11 @@ export class Pyramid {
     this.settled = open.length === 0;
 
     // Drop work nobody waits for any more, unless it is nearly done and visible.
-    for (const slot of this.iterator.slots) {
-      const tile = this.tileOf(slot.job);
+    for (const unit of this.iterator.units) {
+      const tile = this.tileOf(unit.job);
       if (!tile || tile.wanted === this.serial) continue;
       const g = tile.grid;
-      const useful = slot.active < TILE * TILE * 0.25 && g.level <= l1 + 1
+      const useful = unit.active < TILE * TILE * 0.25 && g.level <= l1 + 1
         && this.grids.get(g.level) === g && Pyramid.visible(this.slice(soon, g.level), soon, tile.i, tile.j);
       if (useful) tile.job!.priority = 5000;
       else this.abort(tile);
@@ -283,7 +283,8 @@ export class Pyramid {
         s.grid.tiles.set(k, t);
       }
       const d = Math.hypot((i + 0.5 - s.cx) * s.size - fx, (j + 0.5 - s.cy) * s.size - fy);
-      const p = group * 1e4 + d * norm;
+      // A tile that is visible but was abandoned with a few points open can wait.
+      const p = group * 1e4 + d * norm + (t.born >= 0 && !t.job ? 6000 : 0);
       if (t.wanted !== this.serial) {
         t.wanted = this.serial;
         t.priority = p;
@@ -302,8 +303,8 @@ export class Pyramid {
   /** Free a slot held by clearly less urgent work. */
   private preempt(priority: number): boolean {
     let worst: Tile | null = null;
-    for (const s of this.iterator.slots) {
-      const t = this.tileOf(s.job);
+    for (const u of this.iterator.units) {
+      const t = u.packed ? null : this.tileOf(u.job);
       if (t && (!worst || t.job!.priority > worst.job!.priority)) worst = t;
     }
     if (!worst || worst.job!.priority < priority + 5000) return false;
@@ -419,7 +420,7 @@ export class Pyramid {
       },
       onSummary: (summary) => {
         tile.summary = summary;
-        this.peaks.set(level, Math.max(summary.maxN, (this.peaks.get(level) ?? 0) * 0.98));
+        this.peaks.set(level, Math.max(summary.bulkN, (this.peaks.get(level) ?? 0) * 0.98));
       },
     };
     if (!this.iterator.start(job)) return false;
@@ -434,8 +435,8 @@ export class Pyramid {
     let t: Tile | null = tile;
     for (let k = 0; k < 6 && t; k++) {
       t = this.parent(t);
-      if (t?.summary?.maxN) {
-        known = t.summary.maxN * 1.4 + 100 * (k + 1);
+      if (t?.summary?.bulkN) {
+        known = t.summary.bulkN * 1.4 + 100 * (k + 1);
         break;
       }
     }

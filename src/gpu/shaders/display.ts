@@ -50,8 +50,9 @@ float softLog(float x) {
   return (x < 0.0 ? -1.0 : 1.0) * log(a + sqrt(a * a + 1.0));
 }
 
-vec3 shade(uvec2 d, float logScale) {
-  if (d.x >= N_UNRESOLVED) return vec3(0.0);
+/* rgb and weight: undecided points are left to their neighbours. */
+vec4 shade(uvec2 d, float logScale) {
+  if (d.x >= N_UNRESOLVED) return vec4(vec3(0.0), d.x == N_UNRESOLVED ? 1e-3 : 1.0);
   float x = (float(int(d.x) - uBase.x) + float(d.y >> 20) / 4096.0 - uTone.x) * uTone.y;
   float t = uTone.z * softLog(x) + uTone.w;
   float de = float((d.y >> 10) & 1023u) / DE_STEP + DE_MIN + logScale;    /* log2 px on screen */
@@ -69,15 +70,14 @@ vec3 shade(uvec2 d, float logScale) {
   float rise = de - uScale.x - uLook.w;
   float near = exp2(-1.2 * max(rise, 0.0));
   float open = smoothstep(-1.5, 1.5, rise);
-  return gas * (0.35 + 0.65 * open) + ramp(t * 0.8, 1.0) * (near * uLook.x * (0.6 + 0.4 * relief));
+  return vec4(gas * (0.35 + 0.65 * open) + ramp(t * 0.8, 1.0) * (near * uLook.x * (0.6 + 0.4 * relief)), 1.0);
 }
 
 void main() {
   float r = vInfo.y;
   float logScale = -log2(r);
   vec2 u = vTexel - 0.5;
-  vec3 sum = vec3(0.0);
-  float weight = 0.0;
+  vec4 sum = vec4(0.0);
   if (r <= 1.001 || uTaps < 3) {
     /* Magnified or fast path: bilinear over shaded samples. */
     ivec2 b = ivec2(floor(u));
@@ -85,9 +85,9 @@ void main() {
     for (int k = 0; k < 4; k++) {
       ivec2 s = ivec2(k & 1, k >> 1);
       vec2 w = mix(1.0 - f, f, vec2(s));
-      sum += shade(texelFetch(uSamples, b + s, 0).xy, logScale) * w.x * w.y;
+      vec4 c = shade(texelFetch(uSamples, b + s, 0).xy, logScale);
+      sum += vec4(c.rgb, 1.0) * (c.a * w.x * w.y);
     }
-    weight = 1.0;
   } else {
     /* Minified: tent as wide as the pixel footprint, so detail averages instead of sparkling. */
     float h = float(uTaps) * 0.5;
@@ -99,12 +99,12 @@ void main() {
         vec2 w = max(vec2(0.0), 1.0 - abs(vec2(q) - u) / R);
         float ww = w.x * w.y;
         if (ww <= 0.0) continue;
-        sum += shade(texelFetch(uSamples, q, 0).xy, logScale) * ww;
-        weight += ww;
+        vec4 c = shade(texelFetch(uSamples, q, 0).xy, logScale);
+        sum += vec4(c.rgb, 1.0) * (c.a * ww);
       }
     }
   }
-  o = vec4(sum / weight, vInfo.x);
+  o = vec4(sum.rgb / max(sum.a, 1e-6), vInfo.x);
 }`;
 
 export const DOWNSAMPLE_FRAG = HEADER + /* glsl */ `

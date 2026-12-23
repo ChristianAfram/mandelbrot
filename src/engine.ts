@@ -12,6 +12,7 @@ import { createTarget, GpuError, Program, type GL } from './gpu/gl';
 import { Governor } from './gpu/governor';
 import { Strategy, TileIterator } from './gpu/iterator';
 import { PALETTES, type Palette } from './gpu/palettes';
+import { coffset, type CPoint } from './math/bigfixed';
 import { Camera, type View } from './view/camera';
 import { Exposure } from './view/exposure';
 import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
@@ -26,6 +27,13 @@ export const QUALITIES: Record<QualityId, { name: string; note: string; detail: 
   high: { name: 'High', note: 'Supersampled up to 8 times', detail: { floor: 1, ceiling: 2.9 }, maxDpr: 2 },
   ultra: { name: 'Ultra', note: 'Supersampled up to 16 times', detail: { floor: 1.41, ceiling: 4 }, maxDpr: 2 },
 };
+
+export interface Hotspot {
+  /** Relative to the view centre, in plane units. */
+  offset: { x: number; y: number; e: number };
+  point: CPoint;
+  hi: number;
+}
 
 export interface EngineEvents {
   /** After the camera moved, before anything is drawn. */
@@ -68,6 +76,7 @@ export class Engine {
   private lastFrame = 0;
   private lastMotion = 0;
   private lastSurvey = 0;
+  private lastPaint = 0;
   private motionScale = 1;
   private sceneScale = 1;
   private strain = 0;
@@ -216,15 +225,12 @@ export class Engine {
     const later = moving ? this.renderView(camera.predict(1.1)) : view;
 
     let work = 0;
-    let mark: WebGLSync | null = null;
     if (moving || !pyramid.settled || iterator.busy || this.restless) {
       this.provideReferences(now, view, later);
       pyramid.plan(now, view, soon, later, moving, { x: this.attention.x * k, y: this.attention.y * k });
       if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
       governor.plan(moving);
-      iterator.run(governor.budget);
-      work = iterator.lastWork;
-      if (work > 0) mark = governor.iterated();
+      work = governor.iterate(() => iterator.run(governor.budget));
     }
 
     if (now - this.lastSurvey > (moving ? 90 : 200) && (moving || pyramid.dirty || pyramid.fading)) {
@@ -236,14 +242,18 @@ export class Engine {
     if (this.drift !== 0) this.look.phase = (this.look.phase + this.drift * dt) % 1;
 
     const paint = moving || pyramid.dirty || pyramid.fading || adapting || compositor.animating || this.restless || this.drift !== 0;
-    if (paint && compositor.ready) {
-      this.restless = false;
-      this.paint(now, view, moving);
-    } else if (paint) this.restless = true;
-    if (paint || work > 0) governor.submit(mark, work);
+    // At rest, a picture that is costly to draw is not redrawn for every new tile.
+    const due = moving || now - this.lastPaint > governor.drawMs * 2;
+    const painted = paint && due && compositor.ready;
+    this.restless = paint && !painted;
+    if (painted) {
+      this.lastPaint = now;
+      governor.draw(() => this.paint(now, view, moving));
+    }
+    if (painted || work > 0) governor.submit(work, painted);
 
     const lag = pyramid.lag;
-    const goal = Math.min(1, Math.max(0.03, 1.35 - lag * 0.62)) * (pyramid.hole > 0.3 ? 0.2 : 1);
+    const goal = pyramid.hole > 0.3 ? 0 : Math.min(1, Math.max(0, 1.35 - lag * 0.62));
     this.pace += (goal - this.pace) * (1 - Math.exp(-dt / 0.35));
   }
 
@@ -257,8 +267,11 @@ export class Engine {
     look.glow = this.palette.glow;
     look.relief = this.palette.relief;
     const density = 2 ** (pyramid.finestLevel(view) - view.scale);
-    const taps = moving && this.governor.drawMs > this.governor.refresh * 0.4 ? 2
-      : density <= 1.01 ? 2 : density <= 2.05 ? 3 : density <= 3.05 ? 4 : 5;
+    const full = density <= 1.01 ? 2 : density <= 2.05 ? 3 : density <= 3.05 ? 4 : 5;
+    // The widest filters are kept for the finished picture.
+    const refining = moving || !pyramid.settled || pyramid.fading;
+    const taps = moving && this.governor.drawMs > this.governor.refresh * 0.4 ? 2 : refining ? Math.min(3, full) : full;
+    if (taps < full) this.restless = true;
     compositor.draw(tiles, look, view.roll, taps, this.canvas.width, this.canvas.height, Math.random() * 100);
   }
 
@@ -303,19 +316,47 @@ export class Engine {
       if (!refs.pick(later.center, level, Math.min(radius, 7000), true)) this.requestReference(this.camera.focus, level);
     }
     let used = false;
-    for (const s of iterator.slots) {
-      const ref = s.job?.spec.reference;
+    for (const u of iterator.units) {
+      const ref = u.job?.spec.reference;
       if (ref && !ref.closed) refs.extend(ref, iterator.demand(ref));
       if (ref) used = true;
     }
-    if (used) refs.trim((r) => iterator.slots.some((s) => s.job?.spec.reference === r), now);
+    if (used) refs.trim((r) => iterator.units.some((u) => u.job?.spec.reference === r), now);
   }
 
-  private requestReference(center: import('./math/bigfixed').CPoint, level: number): void {
+  private requestReference(center: CPoint, level: number): void {
     const now = performance.now();
     if (now - this.lastRequest < 120) return;
     this.lastRequest = now;
     this.refs.request(center, level + 64, 0, 4096);
+  }
+
+  // -------------------------------------------------------------------------
+  // Sightseeing
+  // -------------------------------------------------------------------------
+
+  /** Spots in the current view where the iteration count peaks: the surroundings of minibrots. */
+  hotspots(count: number): Hotspot[] {
+    const view = this.renderView(this.camera.view);
+    const cells: { x: number; y: number; hi: number }[] = [];
+    this.pyramid.survey(view, (c) => {
+      if (c.solid < 0.5 && c.hi > 0) cells.push({ x: c.x, y: c.y, hi: c.hi });
+    });
+    cells.sort((a, b) => b.hi - a.hi);
+    const short = Math.min(view.w, view.h);
+    const out: Hotspot[] = [];
+    const e = Math.floor(-view.scale);
+    const f = 2 ** (-view.scale - e);
+    const cos = Math.cos(view.roll);
+    const sin = Math.sin(view.roll);
+    for (const c of cells) {
+      if (out.length >= count) break;
+      // Stay clear of the edges, and spread out.
+      if (Math.abs(c.x * cos - c.y * sin) > view.w * 0.42 || Math.abs(c.x * sin + c.y * cos) > view.h * 0.42) continue;
+      if (out.some((o) => Math.hypot(o.offset.x / f - c.x, o.offset.y / f - c.y) < short * 0.2)) continue;
+      out.push({ offset: { x: c.x * f, y: c.y * f, e }, point: coffset(view.center, c.x * f, c.y * f, e), hi: c.hi });
+    }
+    return out;
   }
 
   // -------------------------------------------------------------------------
