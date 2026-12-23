@@ -40,7 +40,7 @@ async function webkit() {
   const address = `http://127.0.0.1:${port}`;
   const driver = spawn('WebKitWebDriver', [`--port=${port}`], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, TAURI_WEBVIEW_AUTOMATION: 'true', TAURI_AUTOMATION: 'true' } });
   const call = async (method, path, body) => {
-    const reply = await (await fetch(address + path, { method, ...(body && { body: JSON.stringify(body) }) })).json();
+    const reply = await (await fetch(address + path, { method, ...(body && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) })).json();
     if (reply.value?.error) throw new Error(`${reply.value.error}: ${reply.value.message}`);
     return reply.value;
   };
