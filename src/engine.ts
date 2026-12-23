@@ -11,7 +11,7 @@ import type { Guide } from './explore/planner';
 import type { Offset } from './explore/scout';
 import type { Sky } from './explore/service';
 import { Compositor, type Look } from './gpu/compositor';
-import { createTarget, GpuError, Program, type GL } from './gpu/gl';
+import { createTarget, deleteTarget, GpuError, Program, type GL } from './gpu/gl';
 import { Governor } from './gpu/governor';
 import { Strategy, TileIterator } from './gpu/iterator';
 import { PALETTES, type Palette } from './gpu/palettes';
@@ -59,6 +59,9 @@ export interface EngineEvents {
 const INTERIOR = 0xffffffff;
 const OPEN = 0xfffffffe;
 
+/** GPU time per submission while nobody waits for the next frame of the live picture. */
+const WORK_MS = 30;
+
 const DEFAULT_LOOK: Look = {
   base: 0, spread: 1, cycles: 0.36, phase: 0.04, glow: 0.5, density: 0, relief: 0.6, haze: 1,
   bloom: 0.35, exposure: 0.95, vignette: 1, fade: 1, echo: 0, lightAngle: 2.2 + Math.PI,
@@ -87,10 +90,12 @@ export class Engine {
   /** Palette cycles per second; 0 keeps still pictures perfectly still. */
   drift = 0;
   fps = 60;
+  /** Somebody computes pictures of their own, see export/stage.ts. The live picture stands still. */
+  claimed = false;
   /** Places to get ready for while the camera is still elsewhere. */
   private ahead: readonly Place[] = [];
   private restless = true;
-  private lost = false;
+  lost = false;
   private patience = 0;
   private lastFrame = 0;
   private lastMotion = 0;
@@ -133,15 +138,8 @@ export class Engine {
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const make = (label: string, vert: string, frag: string): Program => new Program(gl, label, vert, frag, parallel);
 
-    // Room for one screen at the finest density plus the levels around it.
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const area = Math.max(screen.width * screen.height, window.innerWidth * window.innerHeight) * dpr * dpr;
-    const maxSide = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
-    const cols = Math.floor(maxSide / TILE);
-    const need = Math.min(768, Math.max(224, (area * 2.9 ** 2 * 1.9) / TILE ** 2));
-    const rows = Math.min(cols, Math.ceil(need / cols));
+    const { cols, rows } = this.room(this.usual);
     const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
-
     this.refs = new References(gl, this.compute, 96 * 2 ** 20);
     this.compositor = new Compositor(gl, samples, TILE - 4, make);
     this.iterator = new TileIterator(gl, TILE, 16, samples, make);
@@ -152,8 +150,35 @@ export class Engine {
     this.resize();
   }
 
+  /** Tiles for one screen at the finest density plus the levels around it. */
+  private get usual(): number {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const area = Math.max(screen.width * screen.height, window.innerWidth * window.innerHeight) * dpr * dpr;
+    return Math.min(768, Math.max(224, (area * 2.9 ** 2 * 1.9) / TILE ** 2));
+  }
+
+  private room(tiles: number): { cols: number; rows: number } {
+    const cols = Math.floor(Math.min(8192, this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number) / TILE);
+    return { cols, rows: Math.min(cols, Math.ceil(tiles / cols)) };
+  }
+
+  /** Make room for at least this many tiles, or go back to the usual number. What was computed before is lost. */
+  furnish(tiles = 0): void {
+    const { gl, iterator, compositor } = this;
+    const { cols, rows } = this.room(Math.max(tiles, this.usual));
+    if (cols * rows === this.pyramid.capacity) return;
+    this.pyramid.clear();
+    deleteTarget(gl, iterator.samples);
+    const samples = createTarget(gl, gl.RG32UI, cols * TILE, rows * TILE, gl.NEAREST);
+    iterator.samples = samples;
+    compositor.samples = samples;
+    this.pyramid = new Pyramid(iterator, this.refs, cols, rows);
+  }
+
   /** Match the canvas to its CSS size. */
   resize(): void {
+    // Whoever has claimed the engine has set the size, and asks for this again in the end.
+    if (this.claimed) return;
     const cssW = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const cssH = Math.max(1, this.canvas.clientHeight || window.innerHeight);
     const dpr = Math.min(QUALITIES[this.quality].maxDpr, window.devicePixelRatio || 1);
@@ -259,7 +284,7 @@ export class Engine {
   private frame(now: number): void {
     const elapsed = now - this.lastFrame;
     this.lastFrame = now;
-    if (this.lost || elapsed <= 0) return;
+    if (this.lost || this.claimed || elapsed <= 0) return;
     const dt = Math.min(0.1, elapsed / 1000);
     this.fps += (1000 / elapsed - this.fps) * 0.05;
     const { camera, pyramid, iterator, governor, compositor } = this;
@@ -312,22 +337,47 @@ export class Engine {
     this.pace += (goal - this.pace) * (1 - Math.exp(-dt / (goal < this.pace && camera.flight ? 0.12 : 0.35)));
   }
 
+  /** One round of work on a picture outside of the usual clock. True once nothing is missing. */
+  work(view: View, both: boolean, ahead: View | null): boolean {
+    const { pyramid, iterator, governor } = this;
+    const now = performance.now();
+    governor.poll();
+    iterator.poll();
+    this.provideReferences(now, view, [ahead ?? view]);
+    const done = pyramid.demand(now, view, both, ahead);
+    if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
+    if (governor.inFlight < 3) {
+      governor.grant(WORK_MS);
+      const spent = governor.iterate(() => iterator.run(governor.budget));
+      if (spent > 0) governor.submit(spent, false);
+    }
+    return done;
+  }
+
+  /** The look for the present palette and exposure. */
+  dress(): Look {
+    const { look, exposure, palette } = this;
+    look.base = exposure.base;
+    look.spread = exposure.spread;
+    look.density = exposure.density;
+    look.cycles = palette.cycles;
+    look.glow = palette.glow;
+    look.relief = palette.relief;
+    return look;
+  }
+
   paint(now: number, view: View, moving: boolean): void {
-    const { compositor, pyramid, look } = this;
+    const { compositor, pyramid, canvas } = this;
     const tiles = pyramid.paint(now, view, moving);
-    look.base = this.exposure.base;
-    look.spread = this.exposure.spread;
-    look.density = this.exposure.density;
-    look.cycles = this.palette.cycles;
-    look.glow = this.palette.glow;
-    look.relief = this.palette.relief;
+    const look = this.dress();
+    // As many samples as it takes to do justice to the finest level.
     const density = 2 ** (pyramid.finestLevel(view) - view.scale);
     const full = density <= 1.01 ? 2 : density <= 2.05 ? 3 : density <= 3.05 ? 4 : 5;
     // The widest filters are kept for the finished picture.
     const refining = moving || !pyramid.settled || pyramid.fading;
     const taps = moving && this.governor.drawMs > this.governor.refresh * 0.4 ? 2 : refining ? Math.min(3, full) : full;
     if (taps < full) this.restless = true;
-    compositor.draw(tiles, look, view.roll, taps, this.canvas.width, this.canvas.height, Math.random() * 100);
+    compositor.draw(tiles, look, view.roll, { taps, width: 1 }, { fbo: null, w: canvas.width, h: canvas.height }, Math.random() * 100);
   }
 
   /** Lower the internal resolution while moving if drawing alone eats the frame. */

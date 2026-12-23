@@ -40,14 +40,44 @@ export interface Look {
   lightAngle: number;
 }
 
+/** How samples become pixels: a tent of the given half-width in px, over at most `taps` by `taps` samples. */
+export interface Filter {
+  taps: number;
+  width: number;
+}
+
+/** Where the picture goes. */
+export interface Output {
+  /** null for the canvas. */
+  fbo: WebGLFramebuffer | null;
+  w: number;
+  h: number;
+}
+
+/** A part of a picture that is too large to be drawn at once. */
+export interface Part {
+  /** Size of the whole, px. */
+  w: number;
+  h: number;
+  /** Lower-left corner of the part within it, px. */
+  x: number;
+  y: number;
+  /** Glow of the whole, taken from a small version of it by `keepGlow`. */
+  glow: Target;
+}
+
 const MAX_TILES = 2048;
 const BLOOM_LEVELS = 6;
+/** Height for which the glow was designed, px. */
+const BLOOM_HEIGHT = 1080;
 
 export class Compositor {
   private scene: Target | null = null;
   /** The last picture before a cut. */
   private ghost: Target | null = null;
   private bloom: Target[] = [];
+  /** Number of finest levels that a large picture has on top of the usual ones. */
+  private extra = 0;
   private readonly palette: WebGLTexture;
   private paletteMix = 1;
   private current: Float32Array | null = null;
@@ -64,7 +94,8 @@ export class Compositor {
 
   constructor(
     private readonly gl: GL,
-    private readonly samples: Target,
+    /** Where the samples of all tiles are found. */
+    public samples: Target,
     private readonly core: number,
     makeProgram: (label: string, vert: string, frag: string) => Program,
   ) {
@@ -125,9 +156,10 @@ export class Compositor {
     this.bloom.forEach((t) => deleteTarget(gl, t));
     this.scene = createTarget(gl, this.format, w, h, gl.LINEAR);
     this.bloom = [];
+    this.extra = Math.max(0, Math.round(Math.log2(h / BLOOM_HEIGHT)));
     let bw = w;
     let bh = h;
-    for (let i = 0; i < BLOOM_LEVELS; i++) {
+    for (let i = 0; i < BLOOM_LEVELS + this.extra; i++) {
       bw = Math.max(2, bw >> 1);
       bh = Math.max(2, bh >> 1);
       this.bloom.push(createTarget(gl, this.format, bw, bh, gl.LINEAR));
@@ -136,20 +168,32 @@ export class Compositor {
 
   /** Freeze the current picture, to dissolve it over what comes next. */
   hold(): void {
-    const { gl, scene } = this;
-    if (!scene) return;
-    deleteTarget(gl, this.ghost);
-    this.ghost = createTarget(gl, this.format, scene.w, scene.h, gl.LINEAR);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scene.fbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.ghost.fbo);
-    gl.blitFramebuffer(0, 0, scene.w, scene.h, 0, 0, scene.w, scene.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!this.scene) return;
+    deleteTarget(this.gl, this.ghost);
+    this.ghost = this.copy(this.scene);
   }
 
-  draw(tiles: DrawTile[], look: Look, roll: number, taps: number, outW: number, outH: number, seed: number): void {
+  /** The glow of the picture drawn last, to be used for its parts. The caller deletes it. */
+  keepGlow(): Target {
+    return this.copy(this.bloom[0]!);
+  }
+
+  private copy(from: Target): Target {
+    const { gl } = this;
+    const to = createTarget(gl, this.format, from.w, from.h, gl.LINEAR);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fbo);
+    gl.blitFramebuffer(0, 0, from.w, from.h, 0, 0, from.w, from.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return to;
+  }
+
+  /** Draw a picture, or a part of one that has the size set by `resize`. */
+  draw(tiles: DrawTile[], look: Look, roll: number, filter: Filter, out: Output, seed: number, part: Part | null = null): void {
     const { gl } = this;
     const scene = this.scene!;
     const { w, h } = scene;
+    const tall = part?.h ?? h;
 
     // --- Scene -----------------------------------------------------------
     const n = Math.min(tiles.length, MAX_TILES);
@@ -184,7 +228,7 @@ export class Compositor {
         .f4('uLook', look.glow, look.relief, look.haze, look.density)
         .f2('uLight', Math.cos(la), Math.sin(la))
         // Lines are a pixel wide, or a thousandth of the picture on large screens.
-        .f2('uScale', Math.max(0, Math.log2(h / 1000)), Math.log2(h)).i('uTaps', taps);
+        .f2('uScale', Math.max(0, Math.log2(tall / 1000)), Math.log2(tall)).i('uTaps', filter.taps).f('uWidth', filter.width);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(this.empty);
@@ -201,7 +245,23 @@ export class Compositor {
       this.ghost = null;
     }
 
-    // --- Bloom -----------------------------------------------------------
+    if (!part) this.shine(scene);
+
+    // --- Grade -----------------------------------------------------------
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
+    gl.viewport(0, 0, out.w, out.h);
+    const whole = part ?? { w: out.w, h: out.h, x: 0, y: 0, glow: this.bloom[0]! };
+    this.finish.use().tex('uScene', 0, scene.tex).tex('uBloom', 1, whole.glow.tex)
+      .f4('uGrade', look.exposure, look.bloom / BLOOM_LEVELS, look.vignette, look.fade)
+      .f4('uPart', whole.x / whole.w, whole.y / whole.h, out.w / whole.w, out.h / whole.h)
+      .f2('uView', whole.w, whole.h).f('uSeed', seed);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (out.fbo) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Collect the light around bright spots in ever coarser copies of the picture, and add them up. */
+  private shine(scene: Target): void {
+    const { gl, extra } = this;
     let src = scene;
     this.down.use();
     this.bloom.forEach((dst, i) => {
@@ -212,24 +272,19 @@ export class Compositor {
       src = dst;
     });
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
     this.up.use();
-    for (let i = BLOOM_LEVELS - 1; i > 0; i--) {
+    for (let i = this.bloom.length - 1; i > 0; i--) {
       const from = this.bloom[i]!;
       const to = this.bloom[i - 1]!;
+      // The additional levels of a large picture only pass the glow on. Otherwise it
+      // would be narrower than in a small version of the same picture.
+      const pass = i <= extra;
+      gl.blendFunc(gl.ONE, pass ? gl.ZERO : gl.ONE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
       gl.viewport(0, 0, to.w, to.h);
-      this.up.tex('uTex', 0, from.tex).f2('uPx', 1 / from.w, 1 / from.h).f('uGain', 0.85);
+      this.up.tex('uTex', 0, from.tex).f2('uPx', 1 / from.w, 1 / from.h).f('uGain', pass ? 1 : 0.85);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.disable(gl.BLEND);
-
-    // --- Grade -----------------------------------------------------------
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, outW, outH);
-    this.finish.use().tex('uScene', 0, scene.tex).tex('uBloom', 1, this.bloom[0]!.tex)
-      .f4('uGrade', look.exposure, look.bloom / BLOOM_LEVELS, look.vignette, look.fade)
-      .f2('uView', outW, outH).f('uSeed', seed);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

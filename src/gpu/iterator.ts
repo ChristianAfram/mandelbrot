@@ -211,7 +211,8 @@ export class TileIterator {
     private readonly gl: GL,
     readonly tile: number,
     slotCount: number,
-    readonly samples: Target,
+    /** Where finished samples go. May be exchanged while nothing is running. */
+    public samples: Target,
     makeProgram: (label: string, vert: string, frag: string) => Program,
   ) {
     const cols = slotCount <= 4 ? slotCount : slotCount <= 16 ? 4 : 8;

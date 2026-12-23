@@ -108,15 +108,19 @@ export interface Detail {
   ceiling: number;
 }
 
-export interface CellSample {
+/** What is known about a small square of the picture. */
+export interface Patch {
+  /** Smallest and largest escape count. */
   lo: number;
   hi: number;
+  /** Share that does not escape. */
   solid: number;
+  /** Mean of log2 of the distance to the boundary in px, where there is one. */
   meanDE: number;
-  /** Screen position of the cell centre (px from the view centre, y up, before roll). */
+  /** Screen position of the centre (px from the view centre, y up, before roll). */
   x: number;
   y: number;
-  /** Cell edge on screen, px. */
+  /** Edge on screen, px. */
   size: number;
 }
 
@@ -146,6 +150,8 @@ export class Pyramid {
   progress = 0;
   /** Tiles finished since the start, for statistics. */
   finished = 0;
+  /** Share of the tiles of the last demanded picture that are finished. */
+  share = 0;
 
   private readonly owners: (Tile | null)[];
   private readonly free: number[] = [];
@@ -258,9 +264,7 @@ export class Pyramid {
   plan(
     time: number, now: View, soon: View, later: View, moving: boolean, focus: { x: number; y: number }, ahead: readonly View[] = [],
   ): void {
-    this.serial++;
-    this.starved = null;
-    this.wanted = [];
+    this.begin();
     const l1 = this.targetLevel(soon);
     this.want(soon, l1 - COARSE, 0, focus);
     this.want(soon, l1, 1, focus);
@@ -277,7 +281,43 @@ export class Pyramid {
       this.want(v, l - COARSE, 1.4, CENTRE, true);
       this.want(v, l, 1.6, CENTRE, true);
     }
+    this.dispatch(time, soon, l1);
+    if (ahead.length === 0) {
+      for (const g of this.outposts.values()) this.empty(g);
+      this.outposts.clear();
+    }
+  }
 
+  /**
+   * Decide what to compute next for a picture that nobody sees before it is complete.
+   * @param both   also complete the level below the finest one, for a smooth transition between them
+   * @param ahead  a view that will be needed soon
+   * @returns true if nothing is missing
+   */
+  demand(time: number, view: View, both: boolean, ahead: View | null): boolean {
+    this.begin();
+    const top = this.finestLevel(view);
+    if (both) this.want(view, top - 1, 0, CENTRE);
+    this.want(view, top, 1, CENTRE);
+    const missing = this.wanted.reduce((n, t) => n + (t.final ? 0 : 1), 0);
+    this.share = 1 - missing / Math.max(1, this.wanted.length);
+    if (ahead) {
+      const next = this.finestLevel(ahead);
+      if (both) this.want(ahead, next - 1, 2, CENTRE);
+      this.want(ahead, next, 3, CENTRE);
+    }
+    this.dispatch(time, view, top);
+    return missing === 0;
+  }
+
+  private begin(): void {
+    this.serial++;
+    this.starved = null;
+    this.wanted = [];
+  }
+
+  /** Hand the wanted tiles to the iterator, the most urgent ones first. */
+  private dispatch(time: number, view: View, level: number): void {
     const open = this.wanted.filter((t) => !t.final).sort((a, b) => a.priority - b.priority);
     this.settled = open.length === 0;
     this.progress = 1 - open.length / Math.max(1, this.wanted.length);
@@ -287,8 +327,8 @@ export class Pyramid {
       const tile = this.tileOf(unit.job);
       if (!tile || tile.wanted === this.serial) continue;
       const g = tile.grid;
-      const useful = unit.active < TILE * TILE * 0.25 && g.level <= l1 + 1
-        && this.grids.get(g.level) === g && Pyramid.visible(this.slice(soon, g.level), soon, tile.i, tile.j);
+      const useful = unit.active < TILE * TILE * 0.25 && g.level <= level + 1
+        && this.grids.get(g.level) === g && Pyramid.visible(this.slice(view, g.level), view, tile.i, tile.j);
       if (useful) tile.job!.priority = 5000;
       else this.abort(tile);
     }
@@ -304,11 +344,7 @@ export class Pyramid {
     }
     // Entries that never got to start hold no resources.
     for (const t of open) if (!t.job && t.born < 0) t.grid.tiles.delete(keyOf(t.i, t.j));
-    for (const [level, g] of this.grids) if (g.tiles.size === 0 && Math.abs(level - l1) > 8) this.grids.delete(level);
-    if (ahead.length === 0) {
-      for (const g of this.outposts.values()) this.empty(g);
-      this.outposts.clear();
-    }
+    for (const [l, g] of this.grids) if (g.tiles.size === 0 && Math.abs(l - level) > 8) this.grids.delete(l);
   }
 
   /**
@@ -545,10 +581,13 @@ export class Pyramid {
   // Painting
   // -------------------------------------------------------------------------
 
-  /** Build the back-to-front list of tiles for a view. */
-  paint(time: number, view: View, moving: boolean): DrawTile[] {
-    const target = this.targetLevel(view);
-    const top = this.finestLevel(view);
+  /**
+   * Build the back-to-front list of tiles for a view.
+   * @param blend  weight of the finest level, for complete pictures; without it, tiles fade in as they arrive
+   */
+  paint(time: number, view: View, moving: boolean, blend?: number): DrawTile[] {
+    const top = this.finestLevel(view) - (blend === 0 ? 1 : 0);
+    const target = Math.min(this.targetLevel(view), top);
     // Start from the coarsest level that covers the view with a handful of tiles
     // and go further up only while there are gaps.
     let base = Math.max(MIN_LEVEL, target - 5);
@@ -575,7 +614,7 @@ export class Pyramid {
       const tile = s.grid.tiles.get(keyOf(i, j));
       let alpha = 0;
       if (tile && tile.born >= 0) {
-        alpha = Math.min(1, (time - tile.born) / fade);
+        alpha = blend === undefined ? Math.min(1, (time - tile.born) / fade) : level === top && blend > 0 ? blend : 1;
         if (alpha <= 0) alpha = 0.001;
         tile.used = this.serial;
         if (alpha > 0.5) best = level;
@@ -606,7 +645,7 @@ export class Pyramid {
     const out = this.paintList;
     out.length = 0;
     for (let d = 0; d < target - base; d++) out.push(...this.buckets[d]!);
-    if (gaps) {
+    if (gaps && blend === undefined) {
       // Zooming out: finer tiles fill in until the coarser ones are there.
       for (let l = top + 4; l > top; l--) {
         const g = this.grids.get(l);
@@ -681,28 +720,9 @@ export class Pyramid {
     return out;
   }
 
-  /** Visit the summary cells that make up the visible picture, once per place. */
-  survey(view: View, fn: (c: CellSample) => void): void {
+  /** The summaries that describe the visible picture best: of the target level, or a coarser one while that is incomplete. */
+  private overview(view: View): Slice | null {
     const target = this.targetLevel(view);
-    const c = Math.cos(view.roll);
-    const q = Math.sin(view.roll);
-    const look = (level: number, i: number, j: number, depth: number): boolean => {
-      const g = this.grids.get(level);
-      const t = g?.tiles.get(keyOf(i, j));
-      if (!t?.summary) return false;
-      const s = this.slice(view, level);
-      const step = s.size / CELLS;
-      for (let b = 0, k = 0; b < CELLS; b++) {
-        for (let a = 0; a < CELLS; a++, k++) {
-          const x = (i - s.cx) * s.size + (a + 0.5) * step;
-          const y = (j - s.cy) * s.size + (b + 0.5) * step;
-          if (Math.abs(x * c - y * q) > view.w / 2 || Math.abs(x * q + y * c) > view.h / 2) continue;
-          fn({ lo: t.summary.lo[k]!, hi: t.summary.hi[k]!, solid: t.summary.solid[k]!, meanDE: t.summary.meanDE[k]! - depth, x, y, size: step });
-        }
-      }
-      return true;
-    };
-    // Prefer the target level; fall back to the best coarser level that is known everywhere.
     for (let level = target; level > Math.max(MIN_LEVEL - 1, target - 5); level--) {
       const g = this.grids.get(level);
       if (!g || g.tiles.size === 0) continue;
@@ -713,10 +733,54 @@ export class Pyramid {
         total++;
         if (!s.grid.tiles.get(keyOf(i, j))?.summary) missing++;
       });
-      if (missing > total * 0.25 && level > MIN_LEVEL) continue;
-      this.cover(s, view, (i, j) => { look(level, i, j, level - view.scale); });
-      return;
+      if (missing <= total * 0.25 || level === MIN_LEVEL) return s;
     }
+    return null;
+  }
+
+  /** Edge of the summary cells that `survey` visits, px; 0 while there are none. */
+  grain(view: View): number {
+    const s = this.overview(view);
+    return s ? s.size / CELLS : 0;
+  }
+
+  /**
+   * Visit the patches that make up the visible picture, once per place.
+   * @param merge  summary cells per patch along each axis: a power of two, at most CELLS
+   */
+  survey(view: View, fn: (p: Patch) => void, merge = 1): void {
+    const s = this.overview(view);
+    if (!s) return;
+    const depth = s.grid.level - view.scale;
+    const cos = Math.cos(view.roll);
+    const sin = Math.sin(view.roll);
+    const n = CELLS / merge;
+    const size = s.size / n;
+    this.cover(s, view, (i, j) => {
+      const summary = s.grid.tiles.get(keyOf(i, j))?.summary;
+      if (!summary) return;
+      for (let b = 0; b < n; b++) {
+        for (let a = 0; a < n; a++) {
+          const x = (i - s.cx) * s.size + (a + 0.5) * size;
+          const y = (j - s.cy) * s.size + (b + 0.5) * size;
+          if (Math.abs(x * cos - y * sin) > view.w / 2 || Math.abs(x * sin + y * cos) > view.h / 2) continue;
+          let lo = 0xffffffff;
+          let hi = 0;
+          let open = 0;
+          let distance = 0;
+          for (let v = b * merge; v < (b + 1) * merge; v++) {
+            for (let u = a * merge, k = v * CELLS + u; u < (a + 1) * merge; u++, k++) {
+              const free = 1 - summary.solid[k]!;
+              open += free;
+              distance += free * summary.meanDE[k]!;
+              if (summary.lo[k]! < lo) lo = summary.lo[k]!;
+              if (summary.hi[k]! > hi) hi = summary.hi[k]!;
+            }
+          }
+          fn({ lo, hi, solid: 1 - open / merge ** 2, meanDE: (open > 0 ? distance / open : 0) - depth, x, y, size });
+        }
+      }
+    });
   }
 
   clear(): void {

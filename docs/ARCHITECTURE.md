@@ -101,9 +101,16 @@ The loops with big integers have one seam, `help.assistant` in `math/assist.ts`,
 - A second start brings the first window to the front, and the window size and position are remembered.
 
 ## Export
-<!-- lead: complete -->
 
-`src/export/studio.ts` turns the current view into files: pictures of any size, and films that fall from the whole set down to the view, or climb back up. Every pixel of every frame is computed. Shapes are screen, wide, square and tall. Picture sizes (longer side) are 1920, 3840, 7680 and 15360 px; film sizes are 1280, 1920, 2560 and 3840 px at 30 or 60 frames per second. A job reports progress and remaining time and can be stopped. The interface is defined; `picture` and `film` are not implemented yet.
+`src/export/studio.ts` turns the current view into files: PNG pictures up to 15360 px, and MP4 films that fall from the whole set down to the view, or climb back up. Every pixel of every frame is computed.
+
+**The stage** (`stage.ts`) borrows the engine. On the screen a picture has to be there in time; in a file it has to be complete. So the stage stops the engine's clock, asks the pyramid for exactly the tiles of one picture (`Pyramid.demand`), keeps the GPU busy with larger portions than a live frame could afford, and draws only when nothing is missing. Tiles for the pictures to come are computed ahead of time. When the job ends, the live view continues where it was.
+
+**Films** (`film.ts`, `course.ts`). The camera follows the same kind of path as a flight between two places, at constant perceived speed, and rests at both ends. A new level of detail does not pop up: it fades in over a third of an octave while the level below is still sharp, and the filter keeps a constant width in pixels. The exposure adapts in film time. WebCodecs encodes the frames (`codec.ts` picks H.264, else VP9, else AV1), and `mp4.ts` writes them front to back, so a film never has to fit into memory. A film that is stopped can be kept as far as it got.
+
+**Pictures** (`poster.ts`) are computed in parts of about 1024 x 512 px and written row by row by `png.ts`. The parts have no seams, for two reasons: samples lie on the grid of the pyramid, which knows nothing of parts, and whatever refers to the picture as a whole (glow, vignette, line width) comes from a small version that is computed first. Colours are those of the screen.
+
+**Files** (`src/platform/files.ts`) are written while they are being computed: through the Rust side in the desktop application, through a file handle where the browser offers one, and otherwise as a download at the end. Each file carries the exact location in its metadata; dropping it onto the window flies there (`note.ts`).
 
 ## Map of the folders
 

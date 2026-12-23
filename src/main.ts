@@ -1,5 +1,6 @@
 import { App } from './app/app';
 import { decodeLink } from './app/link';
+import { onDrop } from './export/note';
 import { platform } from './platform';
 import { h } from './ui/dom';
 import { Interface } from './ui/interface';
@@ -31,6 +32,11 @@ try {
   };
   window.addEventListener('hashchange', follow);
   follow();
+  // So does a picture or film that was made here.
+  onDrop((note) => {
+    if (app.studio.job) return;
+    if (note === null || !app.goTo(note)) app.onMessage?.('This file does not say where it was taken.');
+  });
   // The desktop application wants to know whether its window works.
   let since = 0;
   const watch = (now: number): void => {
