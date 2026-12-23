@@ -6,8 +6,9 @@ import './ui/style.css';
 const root = document.getElementById('app')!;
 const surface = document.getElementById('view') as HTMLCanvasElement;
 
-function fail(reason: string): void {
+function fail(reason: string | null): void {
   root.querySelector('.failure')?.remove();
+  if (reason === null) return;
   root.append(h('div', { class: 'failure', role: 'alert' },
     h('h1', {}, 'The graphics engine has stopped'),
     h('p', {}, reason),

@@ -22,13 +22,14 @@ export class RenderingPanel implements Page {
   private readonly cells = new Map<string, HTMLElement>();
   private readonly verdict = h('p', { class: 'verdict', role: 'status' });
   private readonly check: HTMLButtonElement;
+  private readonly radios: HTMLInputElement[] = [];
   private last = 0;
 
   constructor(private readonly app: App) {
     const quality = h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'Quality' }, ...(Object.keys(QUALITIES) as QualityId[]).map((id) => {
       const q = QUALITIES[id];
       const radio = h('input', { type: 'radio', name: 'quality', value: id, class: 'sr', change: () => app.set('quality', id) });
-      radio.checked = app.settings.quality === id;
+      this.radios.push(radio);
       return h('label', { class: 'choice' }, radio, h('span', {}, q.name), h('small', {}, q.note));
     }));
     this.check = h('button', { type: 'button', class: 'button', click: () => void this.verify() }, 'Check this picture');
@@ -46,6 +47,10 @@ export class RenderingPanel implements Page {
       h('p', { class: 'hint' }, 'Compares random pixels with plain iteration of z\u00b2 + c at full precision, without any of the shortcuts used for speed.'),
       this.check, this.verdict,
     );
+  }
+
+  sync(): void {
+    for (const r of this.radios) r.checked = r.value === this.app.settings.quality;
   }
 
   opened(): void {

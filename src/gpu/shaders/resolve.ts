@@ -31,7 +31,7 @@ uvec4 finalize(ivec2 p) {
     float logR = 0.5 * log2(dot(s0.xy, s0.xy));
     float peakD = max(max(abs(s0.z), abs(s0.w)), 1e-30);
     vec2 D = s0.zw / peakD;
-    float logD = float(int(s1.x)) + log2(peakD) + 0.5 * log2(dot(D, D));
+    float logD = float(unpackExponent(s1.x)) + log2(peakD) + 0.5 * log2(dot(D, D));
     float logDE = logR + log2(logR * LN2) - logD;
     vec2 g = cmul(s0.xy / exp2(logR), vec2(D.x, -D.y));     /* direction of the field z / z' */
     return uvec4(s1.y, packSample(1.0 - log2(logR / LOG2B), logDE, atan(g.y, g.x)), 0u, 0u);
@@ -129,7 +129,7 @@ export const CELLS = 16;
  *   g  largest escape count          b  smallest escape count
  *   a  index of the largest (8 bits) | mean log2 DE (12) | minimum log2 DE (12)
  */
-export const REDUCE_FRAG = HEADER + /* glsl */ `
+export const REDUCE_FRAG = HEADER + COMPLEX + /* glsl */ `
 uniform usampler2D uS0;
 uniform usampler2D uS1;
 uniform int uCell;
@@ -151,7 +151,7 @@ void main() {
       if (status == ESCAPED) {
         vec4 s0 = uintBitsToFloat(texelFetch(uS0, p, 0));
         float logR = 0.5 * log2(dot(s0.xy, s0.xy));
-        float logD = float(int(s1.x)) + log2(max(max(abs(s0.z), abs(s0.w)), 1e-30));
+        float logD = float(unpackExponent(s1.x)) + log2(max(max(abs(s0.z), abs(s0.w)), 1e-30));
         float de = logR + log2(logR * LN2) - logD;
         sum += de;
         least = min(least, de);
