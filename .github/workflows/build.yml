@@ -128,7 +128,7 @@ jobs:
         # Software rendering is slow, so only a few places; 22 is deeper than 10^100.
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" bash -c \
-            'openbox & sleep 1; exec node tests/e2e/desktop.mjs /usr/bin/infinite-mandelbrot --places=2,14,22 --pictures=pictures'
+            'openbox & sleep 1; exec node tests/e2e/desktop.mjs /usr/bin/infinite-mandelbrot --places=2,14,22,39 --pictures=pictures'
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -181,7 +181,7 @@ jobs:
         run: |
           app=$(realpath desktop/target/release/bundle/appimage/*.AppImage)
           xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" bash -c \
-            'openbox & sleep 1; exec node tests/e2e/desktop.mjs "$1" --places=2,22 --pictures=pictures' _ "$app"
+            'openbox & sleep 1; exec node tests/e2e/desktop.mjs "$1" --places=2,22,39 --pictures=pictures' _ "$app"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -239,7 +239,7 @@ jobs:
           New-Item -Path $key -Force | Out-Null
           Set-ItemProperty -Path $key -Name 'infinite-mandelbrot.exe' -Value '--remote-debugging-port=9222'
       - name: Test the installed application
-        run: node tests/e2e/desktop.mjs "$env:APP" --port=9222 --places=2,14,22 --pictures=pictures
+        run: node tests/e2e/desktop.mjs "$env:APP" --port=9222 --places=2,14,22,39 --pictures=pictures
       - uses: actions/upload-artifact@v7
         if: always()
         with:

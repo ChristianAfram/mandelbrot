@@ -53,12 +53,16 @@ export class Voyage {
     return { center: s.center, zoom: this.engine.camera.zoomForRadius(s.radiusLog2) - back, roll: s.roll };
   }
 
+  /** The place of the log that is in view, if the camera is still at it. */
+  get known(): Spot | null {
+    const entry = this.log[this.cursor];
+    return entry && this.near(entry.spot, 0.5) ? entry.spot : null;
+  }
+
   /** The current view as a spot. */
   here(name?: string): Spot {
-    const { camera } = this.engine;
-    const { center, radiusLog2, roll } = camera;
-    const entry = this.log[this.cursor];
-    const known = entry && this.near(entry.spot, 0.5) ? entry.spot : null;
+    const { center, radiusLog2, roll } = this.engine.camera;
+    const { known } = this;
     return {
       name: name ?? known?.name ?? regionOf(center, radiusLog2), center, radiusLog2, roll, guide: this.engine.guide(),
       ...(known?.path && { path: known.path }),

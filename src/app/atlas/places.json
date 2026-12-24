@@ -329,5 +329,166 @@
   "guide": {
    "period": 333145
   }
+ },
+ {
+  "name": "Edge of Chaos",
+  "at": {
+   "re": "-l8heqbkvvf39kva1t0a0m9j3k",
+   "im": "0",
+   "prec": 128
+  },
+  "r": -12.2,
+  "roll": 0,
+  "shelf": "wonders",
+  "note": "Discs shrink by 4.669 each time. Where they end, chaos begins."
+ },
+ {
+  "name": "Sunflower",
+  "at": {
+   "re": "-5wnuqrarrzfkjfuhb6r6f130u",
+   "im": "939mjfwt1n3w1oa7v1x6tdb9w",
+   "prec": 128
+  },
+  "r": -12.4,
+  "roll": 0,
+  "shelf": "wonders",
+  "note": "21 arms in steps of nearly the golden angle, as in a real sunflower."
+ },
+ {
+  "name": "Snowflake",
+  "at": {
+   "re": "-30sr1u29ol3b1tfisfxq8lkdmzjbzd3",
+   "im": "slhs4rrjaca2akd7anxsg9lmt7mgqrl",
+   "prec": 160
+  },
+  "r": -16.171,
+  "roll": 0,
+  "guide": {
+   "period": 32
+  },
+  "shelf": "wonders",
+  "note": "Six arms like a snow crystal: a crossing of three branches, doubled."
+ },
+ {
+  "name": "Blue Pearl",
+  "at": {
+   "re": "-1m11engny81n2s6pz3q0pvpx7ch6yr9x",
+   "im": "-3a7ft32tuyg7lanuimfvxqvsgnh1",
+   "prec": 160
+  },
+  "r": -26.784,
+  "roll": 0,
+  "guide": {
+   "period": 85
+  },
+  "shelf": "wonders",
+  "note": "A blue world in a golden star. Zoom in four times: its pearls are spirals."
+ },
+ {
+  "name": "Butterfly",
+  "at": {
+   "re": "-1galpl148ufigvcrl2fl8goo0slyct4w",
+   "im": "0",
+   "prec": 160
+  },
+  "r": -30.39,
+  "roll": 0,
+  "guide": {
+   "period": 77
+  },
+  "shelf": "wonders",
+  "note": "It sits on the one line where the set mirrors itself exactly.",
+  "wide": 1.25
+ },
+ {
+  "name": "Phoenix",
+  "at": {
+   "re": "-bafjepoa7sqpan54irdxipx1umdotym1ay42fcgaf5gyqwo0ou",
+   "im": "pssl86g79bm1ysyhyb26c7oqebaqmadugcdgt3xzoih0vt80",
+   "prec": 256
+  },
+  "r": -90.473,
+  "roll": 0,
+  "guide": {
+   "period": 760
+  },
+  "shelf": "wonders",
+  "note": "Feathers of fire: every curl ends in a smaller one."
+ },
+ {
+  "name": "Night Garden",
+  "at": {
+   "re": "-cdyvrcsfgopyxodmdi9np3338vmc2nwheml8ngpzwy5kf5dmvl",
+   "im": "-xn2v1wl7ii0mvp8ewuapft386kerqtsezupg9misxnsnvzn",
+   "prec": 256
+  },
+  "r": -99.026,
+  "roll": 0,
+  "guide": {
+   "period": 1466
+  },
+  "shelf": "wonders",
+  "note": "Dark leaves with fine veins, fenced in by golden lace."
+ },
+ {
+  "name": "Fireworks",
+  "at": {
+   "re": "-dygevn87hwmuk28nz061zdgdi0qnijb961th7fwklnxjmvv6qqmvs90mqpq2zc",
+   "im": "fye4mzgz0n4q0bn5rch9o1cv2lgy04r94ys8zv90mtz29juim7o3dihyuyws2e",
+   "prec": 320
+  },
+  "r": -154.533,
+  "roll": 0,
+  "guide": {
+   "period": 1253
+  },
+  "shelf": "wonders",
+  "note": "Palms of light around a golden sun, stopped in mid-air."
+ },
+ {
+  "name": "Binary Star",
+  "at": {
+   "re": "-1592w3wpkiejt0v6vwf4hwcy79ro9nyh66tr0wecwr1tb7ry4uj7g5kq1byuirbx4e0tp35v6ng9oxhkxjdlnmf09op4h8",
+   "im": "-2a4wk19pv4fpls38kn6gywvda16gvkyjqv51yzdosh63dwxp75yl70xdqthevt127dp5xcmpmml8falze305ezp4",
+   "prec": 480
+  },
+  "r": -276.218,
+  "roll": 0,
+  "guide": {
+   "period": 1250
+  },
+  "shelf": "wonders",
+  "note": "Two suns in one shell, joined by a bridge of light."
+ },
+ {
+  "name": "Nerve Cell",
+  "at": {
+   "re": "-1596nk2oiu8fhgiinefbcy08sqquzkcjlteze5t7o01b2kgf1byit6g37gv99rmebvzvbwr07740jlnz065zffm41ievo9",
+   "im": "-33iviji6gghw9qj4awafu58kpare00a1s071ne5j91ptcq8ok3m6e0yde9sfuip7vnhhlb8hp2q9zk7eaqp2p",
+   "prec": 480
+  },
+  "r": -298.647,
+  "roll": 0,
+  "guide": {
+   "period": 637
+  },
+  "shelf": "wonders",
+  "note": "It looks like a neuron, but nobody drew it: this is z² + c."
+ },
+ {
+  "name": "Infinity",
+  "at": {
+   "re": "-4dzi01hndsqx2sewgdztw2uqb7ybs3cr6c256jrdocxxamvaaq4l6ry4fvvcv2lldmkusa1l95h0v4t5yq4cox9m5y5isye41vofuslnpiehvh1tg43usatsoz1skg2deyx6qf8mcppk1aby681alcyydeda616yybge685d5qkmu5x29qns9aq27bshjcuyp5ow850cyj2l05s8s8jz3mok4eb2e6i5jepwr41z1ok3t7q3t2kknjlixp66stbnxxemrqfcauv35m62j1tlzf0is93mdy6wzjkujouuesi5rfuue54f8hutkm37sr6p8qnqmlxpknf52dn20m86roypmuqb0fcdabki15t5ebhon9vlwep7rb8s5xb3ot7jzbw60jczzm2ka2qq0gk3ensgcpm0qibzcovoholehgxkyjbmp7yxqlgr8u1goa0hfidwz2kklt5wlk8nizvy8gf35efaqesw7svgzn9dhm17vnzxu0kvv37ammuqthscob5pyqpbi4mowkz3ol5axr9ui2xwu7o7i9kgx5gz04wowgywoe9dzqf0or1y1en42kf3eor794v4c3n1vm3ue1bqmkqli9b4qa0o6kd0x86kdx0ox492r8ed9gw20dr3edd1pealgiiqs9qiu4g1f292k1v6ost2qqr90hav40pcqc3bbv9whf255j1wo13hd2vxlew5a65trgsc4zzucmwfboopkg70lthxhisq5b8cemiir1gzr4yq63skpfe8rkcv598jxk3ypen25svfj2gwiozv6nkfmg01f4nsezuy4nlnz8iq0oj55xryg2rce911gicz482kgilfxrj711v8cp2rkxymje39aja5keyg13ysvnhutafketmpt1tx6yep6rz4x96a4sn7f7nzaebbcpxhajk7hzzlcrxhu4c8snfudmcxp49iw0vzxt0f3h20vxj644ahn3bkjufbmibuty2q2hqoj1s1arhsp0w1it4it8u7jimr7r9ixxob6owzhdeoef514ml143xhhqax5skr0kx3mmfhh2c5op1bxfihqa50xq70zt8x5ne7k2c35pdhhk8kxpit62r35d825tko3q94r0at2owvxzg1awz3h841nhsb86vc1afmoqkxefh73jyeoq1om0ord55o2sgb7hl83b4r73ft15v1hva1yrbyi1l4hqi291s23k9ia407z4njxligo1nuz8jznsanhpdjno30pjtgb7u27o8omd03569cfyjn9yk9y51of63lu4tc1s7btzkgnn51sr8vv07y3lkqf5cbicr48rghslw1bs769w2zr8rdfquenaw199by7mhdqpf0flbyq91s3kfrapld2npwq6qk4ptofd7e35eoi0nz9ns5wiapnyjl4ksk7jferbwlcpur23tkf3rdqph3xrywb7n9b4n34l1alj6tvjo3h8v5kiqfrkz52tofspid9yu39fquv72190k5uup4rl8u9ifgyeglz5dswy2pm9t1xch1yi2ovh8xc7f53q4rfsv7zt8rhen1pfnuzrh24rstcaa5ne0n76kjwnjbakxaea804a14njse51sqxu0i2mvjxhuuqxxr7ox84348krz6a8uublztsj5d0iik3ihtaf8bepmobof6debpkuwcmbufq5wj0t1iwqudds63cxk88itmkfvx6z8wo2d657185r08eaw3gy1xielr41hlbyeb5he6bs6eme9ksrywfkjmqo324vapy5faxd3wdjl9pbw6z2ny1ylbtl1o2xx4twb3ihj4vm5v4fwc0zrelf7wv4ef9ql24td7y1nl7kf7bmbbkh3hvcs9z8pmq21od9hxnp22qyw5fv3v0v9gs19h3t43dasoexv4dbh8odwch0mzi6hr8335okdw2k9xce37m2d7gb70ap45752sjg4r6uexlftzkcnekfxj5yn1zwblfprt0anbs8flqopt0f42vy7tud60gjnh1zth3bq8rg7i6nl07loc12f3cwxfpk6nb52uvfdvn3cgxx34egskxmz45rcit8ocnhzog8p63wri1wsdiybk160cvuvaexvcs27yqn999b3afnydmwm4ix0mexba7zdp9gn6qcxh7kqcao5oqjhce2rwfa732lsqktghozp0f3kx4hpa4rp6dg0dima6jrqw50bdvl0jpdnahg8k2axoxc1fxnxwa2bfyputbi76v3d4f6szsse7xhbfkcjf1833bof73l2wow2z649axnqqc705m58yaq9mqmqa60fny18max1w8ixz7o3ykdsc62pp9h2cf1arupomcoitlyi33hf4gcobkxex5qy0f7cv74ktjbl9ohs19fwvz037mbfckr39nvmff381ubwr33dyytw9djfsaup4znof5hoebh27yh4g4ar37sfea8b22d547dzg87lqvhxjshq763uvj9wjqb9l0vou7pgpnaxo704vxkmdfyueogsvj9ys23bi86xicgaelzo8ctodpwbqx7jcyynj0g9yn4w1fdf3vqvi0v9qgulyqyo6o1aqpcil3n58xh9klh1ibalkcuvdurc7d4p",
+   "im": "4tz0yopvkzxwbohi1ll796j3i2dozex4xhmhgqfuf5t9he5baouk6hucl4vf1cjjxhd9potjcuny0kz2eacvsr97joi8knqxqjuvrz80hjckijeun6utssftkfjnwyn9nu8nxuyr00vn6q06muah2vi3n85fj60upxj9gvta2uks12wghpoxco9bx4pw1a5jsj6ljqbp58l0g4f7j6w1vrxii7llxp0z6trsuifoevls7k90zs8b5xsl44oc80fqquni7rtza6az4opja3zzaq87dyr34r8w7au8nhswtuy6ocurc2q9zzxkc6knt8lq14qwj3d7eo7jutxz6h3nilo83cs1r071t83daz5gn2ng661j7txp3861nx6jks717ah3dz2btogtc8ii48w09oy5hvz4qtgp17ituqpywq232xv0wfq92p60guhp89zzb8hmjbt6r5azdsemuh2s2p7f74wxea5amyn922ge3kluqj0au1yroajiihtfosqiwn4mv9h7srql5gqcbi2eice0qtle6xb6tzb04f1gt2h0zhkezw72chzdztm8aijtaxedllala4oq2je3q6pt588lwcb83a1oz9ytf3uqhaioho3yu0fweqm6mptty8dmxmrocwfzbolf1e9f3slakvclisp7mobwgj891om5d0z26lbmb3h8q8yys1mlgy67jk9vyklhzrcu7bizgubkjj0hxc3tddivltmv0t2vz2ypf0r8ktva57undgwv7erhkf8exxnsl04ejnq5xt4ljpgraaymddo5mu3coe4w4bec3kjs1ip08o5hdmd5bqlwpdifwumhurlo3hr5jwu17gwepecbdezmycxvx0fcsln3z3k5wfrb23i6bvmdci8xisiw77zhqmm6ra30isdplq43lrgk4jdtf1b0h0osvoh89rif936d6dpgawzx14ktemepfgwa253v78pv6e4bbu85l4uh4ci4s0jvs7astbe0hqrgy0irg554oluqjg96lmerc2pr3dvfz1vmcsjsktlv9novjliaulbrbh0xmqd6xj8vj5uzc0m3d9nye28c1mmmi10ufmluf9owgfnfvbtwjaq90ykzup08opjc51v5bn8ipd0oo16o0dwzruh8p9cffjh54n7y973m499sb78gvg1e4p9wj6u4w2bm8xcp11ua0krm3o9z82w8fynve82xgu2y1bgihrjt3g7yqxp4ti2zcx7gfop228c5fjf17uvx3gqr9r24slup4dqbebtjfo95wjutzeqvoriyior27mc57g5f4znbndyscmwt4978htclcivuobn7eke5r4qdwxl9krziaiorq4vnxufmsagrkzl6gnvqswv8ku1xpdb3fr1ja6juh5sq0a1v15fgrvv8oyh60s04cmle4sdcu6hi2wfews6werd4pbx66rldstx36yamk0nhpyjqe0anecivk59wajzar8fy5s9w4jlz3boiyisn05i78bm4kmi5otd6f0bi2bktctg2b5gd8lf1t2vy1gz9a9g7eh3w2fxq7paldprkqljar3dtmo8dji71h4r4f39buw2t06u72ioo9sxdrzo02as1di1ikfx0vzqdo0lonqbeci5jemelp4fhvxac5z5l8wq016cl1bneoz5q2sbht56nmqgo3gulowgs7yp7054gw5tf8bate77y4volgdu4ibx1o9t36ke7rw0jul7lr54c9grpwui5sz1ekpt5p4cw9pnxztvsix3as1p1phnty6vsscpsqnirkzj452d9incemjq0wbe7i3srixzuy2ksg3e2fevrzmc4lte75a2itgt16uxia5i5erg0xf88oiyegrnurdxfanduwdom3e8m7nhqsybyq3jypnc3fbcjvuy3ouxlyfl1xbihulzv6mpfzwnmfzcuyyl2ia3teu566xa6feklso5tgynxhltc2uvfvaujwz8ih99ajfo1avcnif3i3fbv8d94ih67usho50nn4b8fnw9dhtdzu5oasaxnxm4masf1j7hpnhriakuayx0gwgbr0eeopqkzwnjs8yg534h080dlavrff0idxhqgbknvvd7grb9i0omild94brqdklovgemg10av7heq3nnt5cf6c3lkjrhja9vtovgi9cleo7gfhcwbo159avbwv6kdvrwg1i6l1tc6ysvudtewyicj70ol14q5liv0ja81gzofwyzh11ncwsoblznpahl02x6h1dj7oqf1du2txtv9c7xibkboja7xiudlvtmkp1kt08xrl3bf8pr8r18tr6pwm79g7i7klu7j7mzf0ttmk367zuzix2c5l2ih7w6wx14myv3laeppil6vajnbr66m0edtquqecba52zz8xpngunxccjneyojuf4jiovugpjyj94ox3yigahtw3s71rly3ot21xtzbk5lyr63y3c8q1ce5kmyxcdub651ez1yfcfp8f00m38l429awi39gijubhk3502cz1fkn5bx6krtspcoirws8wkwf5cdomz67u3l4twp7ud9qzhhxhmxeyqdrjftw5ltojzbvsx4y1gof7esm56s7vs",
+   "prec": 13536
+  },
+  "r": -6730.733,
+  "roll": 0.9384,
+  "guide": {
+   "period": 3651
+  },
+  "shelf": "unreached",
+  "note": "At the end of a single ray, two thousand orders of magnitude down, the set writes ∞.",
+  "wide": 1.55
  }
 ]

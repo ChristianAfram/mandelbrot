@@ -33,8 +33,9 @@ const pictures = options.pictures as string | undefined;
 if (pictures) mkdirSync(pictures, { recursive: true });
 
 const source = options.from ? String(options.from) : new URL('../../src/app/atlas/places.json', import.meta.url);
-const atlas = JSON.parse(readFileSync(source, 'utf8')) as StoredSpot[];
-const goal = atlas.reduce((a, b) => (b.r < a.r ? b : a));
+const places = JSON.parse(readFileSync(source, 'utf8')) as (StoredSpot & { shelf?: string })[];
+// The way to the unreached place follows one bare thread, with little to see before the end.
+const goal = places.filter((p) => p.shelf !== 'unreached').reduce((a, b) => (b.r < a.r ? b : a));
 
 const { browser, page, complaints } = await open({ width: 640, height: 400, quality: 'balanced' });
 // tsx wraps functions in a helper that does not exist inside the page.

@@ -153,6 +153,9 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--ac
 .card:hover .frame { box-shadow: 0 0 0 2px var(--accent); }
 .card .name { font-size: 14px; line-height: 1.35; }
 .depth { font: 15px/1.35 var(--serif); color: var(--ink-soft); }
+.card .note { grid-column: 1 / -1; margin-top: 2px; font-size: 14px; line-height: 1.35; color: var(--ink-soft); }
+.cards.wide { grid-template-columns: 1fr; }
+.wide .card .name, .wide .card .depth { font: 22px/1.35 var(--serif); color: var(--ink); }
 .card.empty .name { color: var(--ink-soft); }
 .card.empty .frame { animation: breathe 1.8s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: 0.45; } }

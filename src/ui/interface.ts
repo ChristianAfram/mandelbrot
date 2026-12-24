@@ -4,7 +4,7 @@
  */
 
 import type { App } from '../app/app';
-import { ATLAS } from '../app/atlas';
+import { ATLAS, UNREACHED, WONDERS } from '../app/atlas';
 import { arrivalLog2 } from '../explore/planner';
 import type { Outcome } from '../export/studio';
 import { platform } from '../platform';
@@ -28,6 +28,9 @@ const FADE_S = { moving: 3.2, resting: 12 };
 const TOAST_MS = 2600;
 /** How long the news about a file stays. */
 const RESULT_MS = 9000;
+
+/** Places that are shown by a name of their own instead of their region. */
+const COLLECTED = new Set([...ATLAS, ...WONDERS, UNREACHED].map((p) => p.spot.name));
 
 interface Action {
   label: string;
@@ -64,7 +67,7 @@ export class Interface {
   private described = 0;
 
   constructor(private readonly app: App, private readonly root: HTMLElement, private readonly surface: HTMLElement) {
-    this.places = new PlacesPanel(app, () => { if (this.narrow) this.panel.close(); });
+    this.places = new PlacesPanel(app, (clear) => { if (clear || this.narrow) this.panel.close(); });
     this.rendering = new RenderingPanel(app);
     this.colour = new ColourPanel(app);
     this.export = new ExportPanel(app, (outcome) => this.report(outcome));
@@ -72,7 +75,10 @@ export class Interface {
     this.result = new ResultView(() => this.resume());
     this.pages = [this.places, this.colour, this.export, this.rendering, this.help];
     this.panel = new Panel(() => this.sync());
-    this.readout = new Readout(() => void this.copy());
+    this.readout = new Readout(() => void this.copy(), () => {
+      const name = app.voyage.known?.name;
+      return name && COLLECTED.has(name) ? name : null;
+    });
     this.dock = new Dock(app);
     this.sights = new Sights(app, [this.dock.controls, this.readout.element]);
 
@@ -245,7 +251,7 @@ export class Interface {
 
   private discover(): void {
     this.touched = true;
-    this.app.discover(ATLAS.map((a) => a.spot));
+    this.app.discover([...WONDERS, ...ATLAS].map((p) => p.spot));
   }
 
   private bookmark(): void {

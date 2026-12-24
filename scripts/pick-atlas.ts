@@ -5,10 +5,11 @@
  *
  * picks.json lists the chosen places in order: { "seed": 27, "name": "…" }, or for
  * places known by their coordinates { "re": "…", "im": "…", "magnification": 1e6,
- * "roll": 0, "name": "…" }.
+ * "roll": 0, "name": "…" }. Places on a shelf of their own, such as the wonders, stay
+ * where they are, after the atlas.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseLocation, store, type StoredSpot } from '../src/explore/places';
 import { HOME } from '../src/view/camera';
 
@@ -47,5 +48,6 @@ const atlas: StoredSpot[] = (JSON.parse(readFileSync(picks, 'utf8')) as Pick[]).
   return store({ name: p.name, center: at.center, radiusLog2, roll: p.roll ?? 0, guide: null });
 });
 
-writeFileSync(out, `${JSON.stringify(atlas, null, 1)}\n`);
-console.log(`${atlas.length} places`);
+const others = existsSync(out) ? (JSON.parse(readFileSync(out, 'utf8')) as (StoredSpot & { shelf?: string })[]).filter((p) => p.shelf) : [];
+writeFileSync(out, `${JSON.stringify([...atlas, ...others], null, 1)}\n`);
+console.log(`${atlas.length} places in the atlas, ${others.length} on other shelves`);

@@ -154,12 +154,28 @@ await page.click('#tab-bookmarks');
 await page.click('.panel [class*="row"] button, .panel li button');
 check('a bookmark leads back to its place', await until((z) => __app.voyage.stage === 'idle' && Math.abs(__engine.camera.zoom - z) < 1e-6, found.zoom, 180000));
 
+console.log('\nWonders');
+await page.click('#tab-explore');
+const shelves = await page.evaluate(() => [...document.querySelectorAll('#places-body .cards')].slice(0, 2).map((s) => [...s.querySelectorAll('button.card')]
+  .filter((c) => c.querySelector('img')?.src.startsWith('data:image/') && c.querySelector('.name').textContent && c.querySelector('.note').textContent).length));
+check('one unreached place and ten wonders, each with a picture and a sentence', shelves.join() === '1,10', shelves.join(' and '));
+const arrived = (name) => until((name) => __app.voyage.stage === 'idle' && __app.voyage.here().name === name, name, 180000);
+await page.click('.card:has-text("Snowflake")');
+check('a click leads to a wonder', await arrived('Snowflake') && Math.abs((await zoom()) * Math.log10(2) - 4.96) < 0.1, `10^${((await zoom()) * Math.log10(2)).toFixed(1)}`);
+await page.click('.card:has-text("Infinity")');
+const start = Date.now();
+check('and another one to the unreached place', await arrived('Infinity') && Math.floor((await zoom()) * Math.log10(2)) === 2026,
+  `10^${((await zoom()) * Math.log10(2)).toFixed(1)} after ${((Date.now() - start) / 1000).toFixed(0)} s`);
+check('which is shown by its name, with no panel in front of it', await until(() => document.querySelector('.region').textContent === 'Infinity', null, 5000) && !(await page.isVisible('.panel')));
+await page.keyboard.press('l');
+
 console.log('\nCoordinates');
 await page.click('#tab-coordinates');
 const typed = '-1.7548776662466927600495088963585286918946066177727931439892839706460806551280810907382270928422503037 0.0 1e40';
 await page.fill('.panel textarea', typed);
 await page.click('.panel button:has-text("Go there")');
 check('typed coordinates lead there', await until(() => __app.voyage.stage === 'idle' && Math.abs(__engine.camera.zoom - 40 * Math.log2(10)) < 1e-3, null, 180000));
+check('and there is a picture, although the place lies on the real axis, between two rows of tiles', await until(() => __engine.pyramid.hole === 0, null, 20000));
 const text = await page.evaluate(() => __app.location);
 check('and are shown exactly', text.includes('-1.75487766624669276004950889635852869189460'), text.split('\n')[0]);
 await page.keyboard.press('Escape');
