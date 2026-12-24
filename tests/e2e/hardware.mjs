@@ -1,7 +1,7 @@
 /**
  * The real engine on a simulated clock, display and graphics card.
  *
- *   node tests/e2e/hardware.mjs [--speed=100] [--draw=1] [--hz=60] [--timers=0] [--size=1920x1080] [--quality=balanced] [--scene=home,deep,dive]
+ *   node tests/e2e/hardware.mjs [--speed=100] [--draw=1] [--hz=60] [--timers=0] [--size=1920x1080] [--quality=balanced] [--scene=home,deep,drag,dive]
  *
  * A software renderer says nothing about frame rates on a graphics card. Here the page
  * runs one frame after the other, however long that takes, while the clock it sees goes
@@ -133,6 +133,24 @@ for (const scene of String(options.scene ?? 'home,deep').split(',')) {
     let arrived = 0;
     let frames = 0;
     let slowest = 0;
+    let hole = 0;
+    let lag = 0;
+    // Three seconds of pulling the picture to the side, 1500 px per second.
+    if (scene === 'drag') {
+      while (sim.now - start < 3000) {
+        const before = sim.now;
+        camera.drag(-1.5 * refresh, 0.4 * refresh);
+        engine.stir();
+        await sim.step(engine);
+        slowest = Math.max(slowest, sim.now - before);
+        pace.push(engine.pace);
+        hole = Math.max(hole, pyramid.hole);
+        lag += pyramid.lag;
+        frames++;
+      }
+      lag /= frames;
+      camera.halt();
+    }
     for (let calm = 0; calm < 3 && sim.now - start < (scene === 'dive' ? 10_000 : 30_000); frames++) {
       const before = sim.now;
       await sim.step(engine);
@@ -146,13 +164,14 @@ for (const scene of String(options.scene ?? 'home,deep').split(',')) {
     const seconds = (sim.now - start) / 1000;
     return {
       seconds, arrived: arrived / 1000, done: pyramid.settled, octaves: camera.zoom - zoom, fps: frames / seconds, slowest: slowest / refresh,
-      load: (sim.issued - issued) / (sim.now - start), pace: pace.reduce((a, b) => a + b, 0) / pace.length,
+      load: (sim.issued - issued) / (sim.now - start), pace: pace.reduce((a, b) => a + b, 0) / pace.length, hole, lag,
     };
   }, { scene, refresh: card.refresh });
   const all = `${r.fps.toFixed(0)} pictures per second, the slowest took ${r.slowest.toFixed(0)} refresh(es), card ${(r.load * 100).toFixed(0)} % busy`;
   const complete = r.done ? `complete after ${r.seconds.toFixed(2)} s` : `not complete after ${r.seconds.toFixed(1)} s`;
   if (scene === 'home') console.log(`first view    ${complete}; ${all}`);
   if (scene === 'deep') console.log(`to 10^20      there after ${r.arrived.toFixed(2)} s, ${complete}; ${all}`);
+  if (scene === 'drag') console.log(`pulled aside  ${complete}, letting go after 3 s; meanwhile at most ${(r.hole * 100).toFixed(1)} % empty and ${r.lag.toFixed(2)} levels behind; ${all}`);
   if (scene === 'dive') console.log(`ten s of dive ${r.octaves.toFixed(1)} octaves, mean pace ${r.pace.toFixed(2)}; ${all}`);
 }
 await browser.close();
