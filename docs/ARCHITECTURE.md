@@ -125,6 +125,16 @@ The loops with big integers have one seam, `help.assistant` in `math/assist.ts`,
 
 **Files** (`src/platform/files.ts`) are written while they are being computed: through the Rust side in the desktop application, through a file handle where the browser offers one, and otherwise as a download at the end. Each file carries the exact location in its metadata; dropping it onto the window flies there (`note.ts`).
 
+## The unreached place
+
+The collection in `src/app/atlas` has three shelves: the atlas, ten wonders, and one place called Infinity, at 10^2026. That one was not found by zooming around. It was constructed, in three steps:
+
+1. **The picture.** Next to a small copy of the set, its surroundings appear once more, transformed by the square root: angles are halved, and everything is there twice, on opposite sides of the centre. The square root of a ring that runs through the centre is a lemniscate, the sign ∞. A search went through rings next to small copies on the needle and through copies on the rims of these rings, and compared the results with an ideal ∞.
+2. **The depth.** Close to the chosen copy, a fine thread ends in a tip whose orbit lands on the fixed point β = (1 + √(1 − 4c)) / 2. Towards such a tip there is an endless sequence of copies, each 16 times smaller than the one before, and all of them see the same surroundings. So the picture can be had at any depth; the copy with period 3651 has it at 10^2026.
+3. **The address.** Newton's method gives the centre of that copy with 13,536 bits. The view needs more than 4,000 digits of it.
+
+`tests/unit/atlas.test.ts` checks that the centres of the wonders and of this place are true nuclei.
+
 ## Map of the folders
 
 | Path | Content |
@@ -156,6 +166,7 @@ The loops with big integers have one seam, `help.assistant` in `math/assist.ts`,
 - The BLA layout does not depend on the final length of the orbit.
 - The binary formats in `platform/wire.ts` match `desktop/core/src/orbit.rs`.
 - The stored form of a place (`explore/places.ts`) is used by bookmarks and `app/atlas/places.json`. Changing it breaks both.
+- Pictures of the collection are numbered like the places in `places.json`. New places go to the end of the list.
 - The build is one HTML file. The build fails if a file would be left outside it.
 
 ## Why TypeScript and Rust?

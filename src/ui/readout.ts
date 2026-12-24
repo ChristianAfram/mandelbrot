@@ -16,7 +16,8 @@ export class Readout {
   private readonly im = h('span');
   private last = { zoom: NaN, center: null as unknown, at: 0, exponent: NaN, analogy: '' };
 
-  constructor(copy: () => void) {
+  /** `place` gives the name of the place in view, if it has one of its own. */
+  constructor(copy: () => void, private readonly place: () => string | null) {
     this.element = h('section', { class: 'readout', 'aria-label': 'Position' },
       this.region,
       h('p', { class: 'magnification', 'aria-label': 'Magnification' }, h('span', { class: 'mantissa' }, this.mantissa), this.times, this.power),
@@ -45,7 +46,7 @@ export class Readout {
     last.zoom = zoom;
     last.center = center;
     const radius = camera.radiusLog2;
-    setText(this.region, regionOf(center, radius));
+    setText(this.region, this.place() ?? regionOf(center, radius));
     const parts = analogy(zoom);
     const key = JSON.stringify(parts);
     if (key !== last.analogy) {

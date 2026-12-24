@@ -26,10 +26,13 @@ const { browser, page, complaints } = await open({ width: WIDTH * 2, height: HEI
 await page.evaluate(() => __app.set('sights', false));
 for (const [i, spot] of places.entries()) {
   if (chosen.length > 0 && !chosen.includes(i + 1)) continue;
+  // This one is shown twice as large.
+  const size = spot.shelf === 'unreached' ? 2 : 1;
+  await page.setViewportSize({ width: WIDTH * 2 * size, height: HEIGHT * 2 * size });
   await page.evaluate((spot) => __app.openBookmark({ spot, picture: '' }), spot);
   await page.waitForTimeout(300);
   const seconds = await settle(page, 900);
-  const url = await page.evaluate(([w, h]) => __engine.snapshot(w, h), [WIDTH, HEIGHT]);
+  const url = await page.evaluate(([w, h]) => __engine.snapshot(w, h), [WIDTH * size, HEIGHT * size]);
   const data = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
   writeFileSync(join(to, `${i + 1}.webp`), data);
   console.log(`${String(i + 1).padStart(3)}  ${spot.name}  ${(data.length / 1024).toFixed(0)} KB  ${seconds.toFixed(0)} s`);

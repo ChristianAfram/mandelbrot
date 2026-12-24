@@ -1,6 +1,6 @@
 [package]
 name = "deepcore"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "The arbitrary-precision loops of Infinite Mandelbrot, compiled to native code"

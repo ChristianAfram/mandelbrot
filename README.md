@@ -11,7 +11,8 @@ The pictures are computed, not invented: no stored video, no repeating loop, no 
 - Fly by hand with mouse, trackpad, touch or keyboard.
 - Start an automatic dive that does not end, and reverse it at any moment.
 - Get discoveries: new destinations found while you look, and rings around small copies of the set.
-- Visit an atlas of 28 places, from 60× to 10^1007.
+- Visit an atlas of 28 places, from 60× to 10^1007, and ten wonders without an equal in the set.
+- Go where nobody had been before: to the place at 10^2026 where the set writes ∞.
 - Keep bookmarks, look back through the log, or type coordinates.
 - Choose one of eight palettes.
 - Switch to cinema mode, which hides all controls.

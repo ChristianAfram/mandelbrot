@@ -47,6 +47,15 @@ Then the whole atlas: all 28 places from 10^2 to 10^1007, each pulled aside by 5
 | 1 to 23, from 10^2 to 10^218 | 12,493 | 0 | 0.0048 pixels | 2,287 samples |
 | 24 to 28, from 10^302 to 10^1007 | 261 | 0 | 0.0013 pixels | 2,299 samples |
 
+The ten wonders and the unreached place came later, with version 1.1.0. They were checked in the same way, in a window of 800x500 and pulled aside by 300 pixels:
+
+| Places | Pixels judged | Wrong | Largest shift | Farthest orbit |
+|---|---|---|---|---|
+| 29 to 38, from 10^3.8 to 10^90 | 2,012 | 0 | 0.0026 pixels | 1,165 samples |
+| 39, Infinity, at 10^2026 | 60 | 0 | 0.00005 pixels | 845 samples |
+
+Pixels closer than 1/64 of a pixel to the boundary were left out here as well, because there rounding may decide. The address of Infinity was also checked without any code of this repository, by a short Python program: the centre is the nucleus of period 3651 up to the last bit that is stored, 2^-13536.
+
 The scripts behind this section are not part of the repository. The button in the app applies the same rule.
 
 ## Limits of the check itself
@@ -132,7 +141,7 @@ This run used the commit "Compute every tile from a nearby orbit". Two things ha
 
 ## Controls, interior and edge behaviour
 
-`node tests/e2e/interaction.mjs` passed all its 63 checks. It exercises mouse, keyboard, touch, the dive, bookmarks, typed coordinates, palettes, and recovery from a lost graphics context. Its exactness check is small (after the graphics context is restored). The large test of pixels at the edge of the interior is listed under "Earlier results".
+`node tests/e2e/interaction.mjs` passed all its 67 checks. It exercises mouse, keyboard, touch, the dive, bookmarks, typed coordinates, palettes, and recovery from a lost graphics context. Its exactness check is small (after the graphics context is restored). The large test of pixels at the edge of the interior is listed under "Earlier results".
 
 ## The installers
 

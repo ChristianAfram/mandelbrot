@@ -1,7 +1,7 @@
 /** Places: found ones, kept ones, visited ones, and any other point of the plane. */
 
 import type { App, Bookmark } from '../app/app';
-import { ATLAS } from '../app/atlas';
+import { ATLAS, UNREACHED, WONDERS, type Place } from '../app/atlas';
 import type { Offer } from '../app/discovery';
 import { encodeLink, looksLikeLink } from '../app/link';
 import { decimal, type Spot } from '../explore/places';
@@ -36,7 +36,8 @@ export class PlacesPanel implements Page {
   private readonly note = h('p', { class: 'hint', id: 'location-note' });
   private open = false;
 
-  constructor(private readonly app: App, private readonly done: () => void) {
+  /** `done` hears when a journey begins, and whether the whole picture is wanted for it. */
+  constructor(private readonly app: App, private readonly done: (clear?: boolean) => void) {
     this.strip = tabs('Places', TABS, 'places-body', (id) => this.show(id));
     this.element = h('div', {}, this.strip.element, this.body);
   }
@@ -68,15 +69,26 @@ export class PlacesPanel implements Page {
     if (this.element.parentElement) this.element.parentElement.scrollTop = scroll;
   }
 
-  private go(spot: Spot): void {
+  private go(spot: Spot, clear = false): void {
     this.app.go(spot);
-    this.done();
+    this.done(clear);
   }
 
-  private card(spot: Spot, picture: Node | null, open: () => void): HTMLButtonElement {
+  private card(spot: Spot, picture: Node | null, open: () => void, note: string | null = null): HTMLButtonElement {
     const zoom = this.app.engine.camera.zoomForRadius(spot.radiusLog2);
     return h('button', { type: 'button', class: 'card', click: open },
-      h('span', { class: 'frame' }, picture), h('span', { class: 'name' }, spot.name), h('span', { class: 'depth' }, ...depth(zoom)));
+      h('span', { class: 'frame' }, picture), h('span', { class: 'name' }, spot.name), h('span', { class: 'depth' }, ...depth(zoom)),
+      note && h('span', { class: 'note' }, note));
+  }
+
+  private collected(place: Place): HTMLButtonElement {
+    const { spot, picture, note, wide } = place;
+    return this.card(spot, picture ? h('img', { src: picture, alt: '', loading: 'lazy' }) : null, () => {
+      // Where the window is too narrow for the whole of it, a little more distance helps.
+      const { w, h: height } = this.app.engine.camera;
+      const missing = wide / (w / Math.min(w, height));
+      this.go(missing > 1 ? { ...spot, radiusLog2: spot.radiusLog2 + Math.log2(missing) } : spot, place === UNREACHED);
+    }, note);
   }
 
   private explore(): Child[] {
@@ -96,12 +108,18 @@ export class PlacesPanel implements Page {
     });
     const waiting = Math.max(0, 2 - offers.length);
     return [
+      h('h3', {}, 'The unreached place'),
+      h('p', { class: 'hint' }, 'Found for this collection on 24 December 2026. Its address has more than 4,000 digits: nobody comes across that by chance.'),
+      h('div', { class: 'cards wide' }, this.collected(UNREACHED)),
+      h('h3', {}, 'Ten wonders'),
+      h('p', { class: 'hint' }, 'Places without an equal, each for a reason of its own.'),
+      h('div', { class: 'cards' }, ...WONDERS.map((p) => this.collected(p))),
       h('h3', {}, 'Fresh finds'),
       h('p', { class: 'hint' }, 'Discovered just now by searching the edge of the set for structure. There is no end to these.'),
       h('div', { class: 'cards' }, ...offers, ...Array.from({ length: waiting }, () => h('div', { class: 'card empty' }, h('span', { class: 'frame' }), h('span', { class: 'name' }, 'Searching')))),
       h('h3', {}, 'Atlas'),
       h('p', { class: 'hint' }, 'A collection to keep coming back to, ordered by depth.'),
-      h('div', { class: 'cards' }, ...ATLAS.map((a) => this.card(a.spot, a.picture ? h('img', { src: a.picture, alt: '', loading: 'lazy' }) : null, () => this.go(a.spot)))),
+      h('div', { class: 'cards' }, ...ATLAS.map((p) => this.collected(p))),
     ];
   }
 

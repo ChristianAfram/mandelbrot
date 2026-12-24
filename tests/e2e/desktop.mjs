@@ -146,7 +146,7 @@ try {
   });
   check('Films can be encoded', codecs.vp9 || codecs.h264, `VP9 ${codecs.vp9 ? 'yes' : 'no'}, H.264 ${codecs.h264 ? 'yes' : 'no'}`);
 
-  const numbers = String(options.places ?? '2,11,14,22,24').split(',').map(Number);
+  const numbers = String(options.places ?? '2,11,14,22,24,39').split(',').map(Number);
   for (const n of numbers) {
     const spot = places[n - 1];
     const r = await app.run(async (spot) => {
