@@ -63,6 +63,11 @@ export class Camera {
 
   private panX = 0;
   private panY = 0;
+  /** How far a hand has dragged the picture since the last update, and its speed, px/s. It only serves to look ahead. */
+  private pulledX = 0;
+  private pulledY = 0;
+  private pullX = 0;
+  private pullY = 0;
   /** Unspent wheel zoom and its anchor. */
   private owed = 0;
   private owedX = 0;
@@ -197,6 +202,8 @@ export class Camera {
     this.release();
     this.panX = 0;
     this.panY = 0;
+    this.pulledX += dx;
+    this.pulledY += dy;
     this.shift(dx, dy, this.scale, -1);
   }
 
@@ -204,6 +211,8 @@ export class Camera {
   fling(vx: number, vy: number): void {
     this.panX = vx;
     this.panY = vy;
+    this.pullX = this.pulledX = 0;
+    this.pullY = this.pulledY = 0;
   }
 
   /** Give up steering and flights; manual control takes over. */
@@ -250,6 +259,12 @@ export class Camera {
 
   /** @param pace 0..1, throttles autonomous motion when rendering cannot keep up. */
   update(dt: number, pace: number): void {
+    if (dt > 0) {
+      const k = ease(dt, 0.05);
+      this.pullX += (this.pulledX / dt - this.pullX) * k;
+      this.pullY += (this.pulledY / dt - this.pullY) * k;
+      this.pulledX = this.pulledY = 0;
+    }
     if (this.flight) {
       const p = this.flight.advance(dt, Math.max(0.02, pace));
       this.center = p.center;
@@ -334,7 +349,9 @@ export class Camera {
       const ax = wheel ? this.owedX : this.anchorX;
       const ay = wheel ? this.owedY : this.anchorY;
       const c = crescale(this.center, Math.max(this.center.prec, precisionFor(scale + 32)));
-      const [x0, y0] = this.toPlane(ax - this.panX * lead * 0.5, ay - this.panY * lead * 0.5, this.scale);
+      const vx = this.panX + this.pullX;
+      const vy = this.panY + this.pullY;
+      const [x0, y0] = this.toPlane(ax - vx * lead * 0.5, ay - vy * lead * 0.5, this.scale);
       const [x1, y1] = this.toPlane(ax, ay, scale);
       center = {
         re: c.re + bigFromFloatExp(x0, c.prec) - bigFromFloatExp(x1, c.prec),

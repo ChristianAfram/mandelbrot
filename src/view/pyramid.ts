@@ -20,6 +20,8 @@ import type { View } from './camera';
 import type { References } from './references';
 
 export const TILE = 256;
+/** From the middle of a tile to its corners, texels. */
+export const CORNER = TILE / Math.SQRT2;
 export const GUTTER = 2;
 /** Texels of a tile that are its own; the rest overlaps the neighbours for filtering. */
 export const CORE = TILE - 2 * GUTTER;
@@ -144,6 +146,8 @@ export class Pyramid {
   dirty = true;
   /** A tile could not start for lack of a reference orbit near this point. */
   starved: { center: CPoint; level: number } | null = null;
+  /** The cells without an orbit that this round has come across. */
+  private readonly bare = new Set<string>();
   /** Everything wanted for the resting view is finished. */
   settled = false;
   /** Share of the tiles wanted right now that are finished. */
@@ -313,6 +317,7 @@ export class Pyramid {
   private begin(): void {
     this.serial++;
     this.starved = null;
+    this.bare.clear();
     this.wanted = [];
   }
 
@@ -485,8 +490,12 @@ export class Pyramid {
       strategy = level <= PERTURBED_MAX ? Strategy.Perturbed : Strategy.Extended;
       if (!this.iterator.ready(strategy)) return false;
       const middle = this.middle(tile);
-      reference = this.refs.pick(middle, level, TILE / 2);
+      // What one tile is waiting for will serve its neighbours too.
+      const cell = this.refs.cell(middle, level);
+      if (this.bare.has(cell)) return false;
+      reference = this.refs.pick(middle, level, CORNER);
       if (!reference) {
+        this.bare.add(cell);
         this.starved ??= { center: middle, level };
         return false;
       }

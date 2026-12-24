@@ -50,6 +50,23 @@ describe('camera', () => {
     }
   });
 
+  it('looks ahead while a hand drags the picture, and no longer once the hand rests', () => {
+    for (const zoom of DEPTHS) {
+      const c = at(zoom);
+      for (let k = 0; k < 30; k++) {
+        c.drag(-20, 5);
+        c.update(1 / 60, 1);
+      }
+      // 1200 px per second to the left: what comes into view next lies on the right.
+      expect(off(c, c.predict(0.5).center, 300, -75)).toBeLessThan(10);
+      const { center } = c;
+      for (let k = 0; k < 30; k++) c.update(1 / 60, 1);
+      expect(off(c, c.predict(0.5).center, 0, 0)).toBeLessThan(1);
+      // It was a forecast, not a motion of its own.
+      expect(off(c, center, 0, 0)).toBeLessThan(1e-6);
+    }
+  });
+
   it('has no lower end', () => {
     const c = at(0);
     c.drive = 40;

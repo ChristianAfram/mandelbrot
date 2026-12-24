@@ -20,8 +20,8 @@ import { PALETTES, type Palette } from './gpu/palettes';
 import { coffset, type CPoint } from './math/bigfixed';
 import { Camera, type Place, type View } from './view/camera';
 import { Exposure } from './view/exposure';
-import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
-import { offsetLog2, REACH, References } from './view/references';
+import { CORNER, DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
+import { distance, REACH, References } from './view/references';
 import { ComputeClient, type NativeCore } from './worker/client';
 
 export type QualityId = 'draft' | 'balanced' | 'high' | 'ultra';
@@ -315,7 +315,7 @@ export class Engine {
       const ahead = this.ahead.map((p) => this.viewOf(p));
       this.provideReferences(now, view, [...ahead, later]);
       pyramid.plan(now, view, soon, later, moving, { x: this.attention.x * k, y: this.attention.y * k }, ahead);
-      if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
+      if (pyramid.starved) this.refs.cover(pyramid.starved.center, pyramid.starved.level, CORNER, moving);
       governor.plan(moving);
       work = governor.iterate(() => iterator.run(governor.budget));
     }
@@ -353,7 +353,7 @@ export class Engine {
     iterator.poll();
     this.provideReferences(now, view, [ahead ?? view]);
     const done = pyramid.demand(now, view, both, ahead);
-    if (pyramid.starved) this.requestReference(pyramid.starved.center, pyramid.starved.level);
+    if (pyramid.starved) this.refs.cover(pyramid.starved.center, pyramid.starved.level, CORNER, false);
     if (governor.inFlight < 3) {
       governor.grant(WORK_MS);
       const spent = governor.iterate(() => iterator.run(governor.budget));
@@ -426,12 +426,15 @@ export class Engine {
       const course = v === coming[coming.length - 1];
       const level = (course ? Math.max(pyramid.targetLevel(v), pyramid.finestLevel(view)) : pyramid.targetLevel(v)) + 1;
       if (level <= DIRECT_MAX) continue;
-      const radius = Math.min((Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale), 7000);
+      // Tiles too far out for this orbit get one of their own.
+      const radius = Math.min((Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale), REACH * (2 / 3));
       if (refs.pick(v.center, level, radius, true)) continue;
       // An orbit at the point the camera is heading for serves all the way there.
       const { focus } = this.camera;
-      const direct = course && 2 ** (offsetLog2(focus, v.center) + level) + radius <= REACH;
-      this.requestReference(direct ? focus : v.center, level, radius);
+      const direct = course && distance(focus, v.center, level) + radius <= REACH;
+      if (now - this.lastRequest < 120 || (direct && refs.pick(focus, level, radius, true))) continue;
+      this.lastRequest = now;
+      refs.request(direct ? focus : v.center, level + 64, 0, 4096);
     }
     let used = false;
     for (const u of iterator.units) {
@@ -440,14 +443,6 @@ export class Engine {
       if (ref) used = true;
     }
     if (used) refs.trim((r) => iterator.units.some((u) => u.job?.spec.reference === r), now);
-  }
-
-  private requestReference(center: CPoint, level: number, radius = TILE / 2): void {
-    const now = performance.now();
-    // One that serves the purpose may be on its way already.
-    if (now - this.lastRequest < 120 || this.refs.pick(center, level, radius, true)) return;
-    this.lastRequest = now;
-    this.refs.request(center, level + 64, 0, 4096);
   }
 
   // -------------------------------------------------------------------------

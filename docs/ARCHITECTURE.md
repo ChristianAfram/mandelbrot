@@ -45,7 +45,7 @@ The exponent of a GPU float has 8 bits; the extended form keeps its own, so dept
 
 ## Reference orbits, rebasing and linear approximation
 
-`math/orbit.ts` computes the orbit at full precision and stores it as doubles, with an extra exponent for tiny values. The orbit is resumable, so it streams to the GPU in chunks and a tile can start on the first ones. If the point is a nucleus (the centre of a small copy of the set or of a disc), its orbit is exactly periodic and one period serves any number of iterations. One orbit serves every tile within 8192 texels of its point (`view/references.ts`).
+`math/orbit.ts` computes the orbit at full precision and stores it as doubles, with an extra exponent for tiny values. The orbit is resumable, so it streams to the GPU in chunks and a tile can start on the first ones. If the point is a nucleus (the centre of a small copy of the set or of a disc), its orbit is exactly periodic and one period serves any number of iterations. One orbit serves every tile whose farthest corner is within 2304 texels of its point, because the rounding errors of the pixels grow with that distance (`view/references.ts`). Tiles further out share an orbit per cell of 2048 x 2048 texels. At great depth a moving picture does not order orbits for its fringe alone, because each can take seconds; the next coarser level stays visible there until the picture rests.
 
 Rebasing: when the full value z = Z + δ becomes smaller than δ, or the orbit data ends, the pixel continues with δ = z from the start of the reference. This removes the errors known as perturbation glitches.
 
