@@ -20,6 +20,8 @@ import type { View } from './camera';
 import type { References } from './references';
 
 export const TILE = 256;
+/** From the middle of a tile to its corners, texels. */
+export const CORNER = TILE / Math.SQRT2;
 export const GUTTER = 2;
 /** Texels of a tile that are its own; the rest overlaps the neighbours for filtering. */
 export const CORE = TILE - 2 * GUTTER;
@@ -146,8 +148,6 @@ export class Pyramid {
   starved: { center: CPoint; level: number } | null = null;
   /** The cells without an orbit that this round has come across. */
   private readonly bare = new Set<string>();
-  /** The present round is for a moving camera. */
-  private moving = false;
   /** Everything wanted for the resting view is finished. */
   settled = false;
   /** Share of the tiles wanted right now that are finished. */
@@ -268,7 +268,7 @@ export class Pyramid {
   plan(
     time: number, now: View, soon: View, later: View, moving: boolean, focus: { x: number; y: number }, ahead: readonly View[] = [],
   ): void {
-    this.begin(moving);
+    this.begin();
     const l1 = this.targetLevel(soon);
     this.want(soon, l1 - COARSE, 0, focus);
     this.want(soon, l1, 1, focus);
@@ -299,7 +299,7 @@ export class Pyramid {
    * @returns true if nothing is missing
    */
   demand(time: number, view: View, both: boolean, ahead: View | null): boolean {
-    this.begin(false);
+    this.begin();
     const top = this.finestLevel(view);
     if (both) this.want(view, top - 1, 0, CENTRE);
     this.want(view, top, 1, CENTRE);
@@ -314,9 +314,8 @@ export class Pyramid {
     return missing === 0;
   }
 
-  private begin(moving: boolean): void {
+  private begin(): void {
     this.serial++;
-    this.moving = moving;
     this.starved = null;
     this.bare.clear();
     this.wanted = [];
@@ -494,7 +493,7 @@ export class Pyramid {
       // What one tile is waiting for will serve its neighbours too.
       const cell = this.refs.cell(middle, level);
       if (this.bare.has(cell)) return false;
-      reference = this.refs.pick(middle, level, TILE / 2, this.moving);
+      reference = this.refs.pick(middle, level, CORNER);
       if (!reference) {
         this.bare.add(cell);
         this.starved ??= { center: middle, level };

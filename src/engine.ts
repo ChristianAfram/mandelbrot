@@ -20,8 +20,8 @@ import { PALETTES, type Palette } from './gpu/palettes';
 import { coffset, type CPoint } from './math/bigfixed';
 import { Camera, type Place, type View } from './view/camera';
 import { Exposure } from './view/exposure';
-import { DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
-import { offsetLog2, reach, References } from './view/references';
+import { CORNER, DIRECT_MAX, PERTURBED_MAX, Pyramid, TILE, type Detail } from './view/pyramid';
+import { distance, REACH, References } from './view/references';
 import { ComputeClient, type NativeCore } from './worker/client';
 
 export type QualityId = 'draft' | 'balanced' | 'high' | 'ultra';
@@ -313,9 +313,9 @@ export class Engine {
     let work = 0;
     if (moving || !pyramid.settled || iterator.busy || this.restless) {
       const ahead = this.ahead.map((p) => this.viewOf(p));
-      this.provideReferences(now, view, [...ahead, later], moving);
+      this.provideReferences(now, view, [...ahead, later]);
       pyramid.plan(now, view, soon, later, moving, { x: this.attention.x * k, y: this.attention.y * k }, ahead);
-      if (pyramid.starved) this.refs.cover(pyramid.starved.center, pyramid.starved.level, TILE / 2, moving);
+      if (pyramid.starved) this.refs.cover(pyramid.starved.center, pyramid.starved.level, CORNER, moving);
       governor.plan(moving);
       work = governor.iterate(() => iterator.run(governor.budget));
     }
@@ -351,9 +351,9 @@ export class Engine {
     const now = performance.now();
     governor.poll();
     iterator.poll();
-    this.provideReferences(now, view, [ahead ?? view], false);
+    this.provideReferences(now, view, [ahead ?? view]);
     const done = pyramid.demand(now, view, both, ahead);
-    if (pyramid.starved) this.refs.cover(pyramid.starved.center, pyramid.starved.level, TILE / 2, false);
+    if (pyramid.starved) this.refs.cover(pyramid.starved.center, pyramid.starved.level, CORNER, false);
     if (governor.inFlight < 3) {
       governor.grant(WORK_MS);
       const spent = governor.iterate(() => iterator.run(governor.budget));
@@ -420,20 +420,19 @@ export class Engine {
   private lastRequest = -1e9;
 
   /** Have an orbit ready before the camera gets to where it is needed. The last view is on the current course. */
-  private provideReferences(now: number, view: View, coming: readonly View[], moving: boolean): void {
+  private provideReferences(now: number, view: View, coming: readonly View[]): void {
     const { pyramid, refs, iterator } = this;
     for (const v of coming) {
       const course = v === coming[coming.length - 1];
       const level = (course ? Math.max(pyramid.targetLevel(v), pyramid.finestLevel(view)) : pyramid.targetLevel(v)) + 1;
       if (level <= DIRECT_MAX) continue;
       // Tiles too far out for this orbit get one of their own.
-      const limit = reach(level, moving);
-      const radius = Math.min((Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale), limit * (2 / 3));
-      if (refs.pick(v.center, level, radius, moving, true)) continue;
+      const radius = Math.min((Math.hypot(v.w, v.h) / 2) * 2 ** (level - v.scale), REACH * (2 / 3));
+      if (refs.pick(v.center, level, radius, true)) continue;
       // An orbit at the point the camera is heading for serves all the way there.
       const { focus } = this.camera;
-      const direct = course && 2 ** (offsetLog2(focus, v.center) + level) + radius <= limit;
-      if (now - this.lastRequest < 120 || (direct && refs.pick(focus, level, radius, moving, true))) continue;
+      const direct = course && distance(focus, v.center, level) + radius <= REACH;
+      if (now - this.lastRequest < 120 || (direct && refs.pick(focus, level, radius, true))) continue;
       this.lastRequest = now;
       refs.request(direct ? focus : v.center, level + 64, 0, 4096);
     }

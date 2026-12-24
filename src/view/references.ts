@@ -14,17 +14,14 @@ import { GpuReference } from '../gpu/reference';
 import { allocateId, type ComputeClient } from '../worker/client';
 
 /** log2 of the edge of a cell, in texels. An orbit in the middle serves all tiles of a cell. */
-const CELL = 12n;
+const CELL = 11n;
 
 /**
  * How far from its centre an orbit may serve, in texels. Rounding in float32 moves a
- * pixel by up to a few millionths of that distance. Within 2304 texels this stays below
- * 1/64 of a texel (docs/VERIFICATION.md). Beyond 10^270 an orbit can take seconds. There,
- * a moving picture makes do with twice the distance.
+ * pixel by up to a few millionths of that distance. Within this limit that stays below
+ * 1/64 of a texel (docs/VERIFICATION.md).
  */
-export function reach(level: number, moving = false): number {
-  return moving && level > 900 ? 4608 : 2304;
-}
+export const REACH = 2304;
 
 export class References {
   private readonly list: GpuReference[] = [];
@@ -46,21 +43,19 @@ export class References {
   }
 
   /**
-   * Best orbit for a square region at the given level.
-   * @param radius half the edge of the region, in texels
-   * @param moving the camera is moving, which excuses a greater distance at great depth
+   * Best orbit for the surroundings of a point at the given level.
+   * @param radius how far they extend, in texels
    * @param pending also consider orbits without any data yet
    */
-  pick(p: CPoint, level: number, radius: number, moving = false, pending = false): GpuReference | null {
-    const limit = reach(level, moving);
+  pick(p: CPoint, level: number, radius: number, pending = false): GpuReference | null {
     let best: GpuReference | null = null;
     let bestScore = Infinity;
     for (const r of this.list) {
       if (r.prec < level + 40 || (!pending && r.length < 2)) continue;
-      const offset = offsetLog2(p, r.center) + level;
-      if (offset > 14 || 2 ** offset + radius > limit) continue;
+      const away = distance(p, r.center, level);
+      if (away + radius > REACH) continue;
       // A periodic orbit never runs out, an escaping one does; then closer is better.
-      const score = (r.period > 0 ? 0 : r.end === 'escaped' ? 6 : 3) + Math.max(0, offset - 7) * 0.5;
+      const score = (r.period > 0 ? 0 : r.end === 'escaped' ? 6 : 3) + Math.max(0, Math.log2(away) - 7) * 0.5;
       if (score < bestScore) {
         bestScore = score;
         best = r;
@@ -77,7 +72,10 @@ export class References {
 
   /** Get an orbit under way for a tile that has none, and for all others in its cell. */
   cover(p: CPoint, level: number, radius: number, moving: boolean): void {
-    if (this.pick(p, level, radius, moving, true)) return;
+    if (this.pick(p, level, radius, true)) return;
+    // Beyond 10^270 an orbit can take seconds. That is too much for the fringe of a moving
+    // picture, where an orbit at hand still serves the next coarser level.
+    if (moving && level > 900 && this.pick(p, level - 1, radius / 2, true)) return;
     const { re, im } = crescale(p, level);
     const middle = (v: bigint): bigint => ((v >> CELL) << CELL) + (1n << (CELL - 1n));
     this.request({ re: middle(re), im: middle(im), prec: level }, level + 64, 0, 4096);
@@ -145,8 +143,8 @@ export class References {
   }
 }
 
-/** log2 of the larger component of a − b. */
-export function offsetLog2(a: CPoint, b: CPoint): number {
+/** How far apart two points are, in texels of the given level. */
+export function distance(a: CPoint, b: CPoint, level: number): number {
   const d = csub(a, b);
-  return Math.max(feLog2(bigToFloatExp(d.re, d.prec)), feLog2(bigToFloatExp(d.im, d.prec)));
+  return Math.hypot(2 ** (feLog2(bigToFloatExp(d.re, d.prec)) + level), 2 ** (feLog2(bigToFloatExp(d.im, d.prec)) + level));
 }
