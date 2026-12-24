@@ -141,7 +141,7 @@ This run used the commit "Compute every tile from a nearby orbit". Two things ha
 
 ## Controls, interior and edge behaviour
 
-`node tests/e2e/interaction.mjs` passed all its 67 checks. It exercises mouse, keyboard, touch, the dive, bookmarks, typed coordinates, palettes, and recovery from a lost graphics context. Its exactness check is small (after the graphics context is restored). The large test of pixels at the edge of the interior is listed under "Earlier results".
+`node tests/e2e/interaction.mjs` passed all its 68 checks. It exercises mouse, keyboard, touch, the dive, bookmarks, typed coordinates, palettes, and recovery from a lost graphics context. Its exactness check is small (after the graphics context is restored). The large test of pixels at the edge of the interior is listed under "Earlier results".
 
 ## The installers
 

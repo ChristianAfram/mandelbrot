@@ -36,7 +36,15 @@ const HALF = 2 ** 25;
 const SPAN = 2 ** 26;
 /** How far from the anchor of a grid its tiles may lie. */
 const EXTENT = 2 ** 24;
-const keyOf = (i: number, j: number): number => (i + HALF) * SPAN + (j + HALF);
+/**
+ * Tiles larger than this, in pixels, contain the whole view many times over, and their
+ * position is rounded more coarsely than the size of the view. Where a view lies on the
+ * edge between two of them, as every view of the real axis does, it would be found in
+ * neither. So their edges are drawn a little wider, by a share of their size.
+ */
+const VAST = 2 ** 28;
+const margin = (size: number): number => (size > VAST ? 2 ** -26 : 0);
+export const keyOf = (i: number, j: number): number => (i + HALF) * SPAN + (j + HALF);
 
 export interface Tile {
   readonly grid: Grid;
@@ -234,7 +242,7 @@ export class Pyramid {
     const y = (j - s.cy) * s.size + half;
     const c = Math.cos(v.roll);
     const q = Math.sin(v.roll);
-    const r = half * (Math.abs(c) + Math.abs(q));
+    const r = half * (Math.abs(c) + Math.abs(q)) + s.size * margin(s.size);
     return Math.abs(x * c - y * q) < v.w / 2 + r && Math.abs(x * q + y * c) < v.h / 2 + r;
   }
 
@@ -242,8 +250,8 @@ export class Pyramid {
   private cover(s: Slice, v: View, fn: (i: number, j: number) => void): void {
     const c = Math.abs(Math.cos(v.roll));
     const q = Math.abs(Math.sin(v.roll));
-    const ex = (v.w * c + v.h * q) / 2 / s.size;
-    const ey = (v.w * q + v.h * c) / 2 / s.size;
+    const ex = (v.w * c + v.h * q) / 2 / s.size + margin(s.size);
+    const ey = (v.w * q + v.h * c) / 2 / s.size + margin(s.size);
     const i1 = Math.floor(s.cx + ex);
     const j1 = Math.floor(s.cy + ey);
     for (let j = Math.floor(s.cy - ey); j <= j1; j++) {

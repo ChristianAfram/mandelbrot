@@ -175,6 +175,7 @@ const typed = '-1.75487766624669276004950889635852869189460661777279314398928397
 await page.fill('.panel textarea', typed);
 await page.click('.panel button:has-text("Go there")');
 check('typed coordinates lead there', await until(() => __app.voyage.stage === 'idle' && Math.abs(__engine.camera.zoom - 40 * Math.log2(10)) < 1e-3, null, 180000));
+check('and there is a picture, although the place lies on the real axis, between two rows of tiles', await until(() => __engine.pyramid.hole === 0, null, 20000));
 const text = await page.evaluate(() => __app.location);
 check('and are shown exactly', text.includes('-1.75487766624669276004950889635852869189460'), text.split('\n')[0]);
 await page.keyboard.press('Escape');
