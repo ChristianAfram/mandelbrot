@@ -186,4 +186,4 @@ These were measured before, and were **not repeated** for this page.
 - **Real Windows and Fedora computers.** The installers ran on virtual machines only.
 - **Firefox, and Safari on a Mac or iPhone.** The web version was tested in Chromium, and in WebKitGTK on Linux.
 - **Every pixel and every place.** The challenge follows one path. The checks are samples.
-- **Depths beyond 10^1000.**
+- **Depths beyond 10^1000**, except at the three places of the collection that lie there.
