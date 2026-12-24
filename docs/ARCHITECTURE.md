@@ -151,6 +151,7 @@ The collection in `src/app/atlas` has three shelves: the atlas, ten wonders, and
 | `desktop/core/`, `desktop/app/` | Rust core; Tauri shell |
 | `scripts/` | Atlas generation and test fixtures |
 | `tests/` | Unit, native and end-to-end tests |
+| `docs/pictures/` | Pictures of the README |
 
 `vite.config.ts` puts scripts, styles and assets into `dist/index.html`.
 
