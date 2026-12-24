@@ -1,7 +1,7 @@
 /**
  * Cache of reference orbits.
  *
- * One orbit serves every tile within a few thousand pixels of its centre, at any
+ * One orbit serves every tile within some two thousand pixels of its centre, at any
  * depth its precision covers — on the way in and on the way out. The cache keeps
  * recently used orbits up to a memory limit and streams new ones in from the
  * worker; tiles start on an orbit as soon as its first entries have arrived.
@@ -13,8 +13,18 @@ import type { GL } from '../gpu/gl';
 import { GpuReference } from '../gpu/reference';
 import { allocateId, type ComputeClient } from '../worker/client';
 
-/** Beyond this many texels, float32 offsets start to lose sub-pixel accuracy. */
-export const REACH = 8192;
+/** log2 of the edge of a cell, in texels. An orbit in the middle serves all tiles of a cell. */
+const CELL = 12n;
+
+/**
+ * How far from its centre an orbit may serve, in texels. Rounding in float32 moves a
+ * pixel by up to a few millionths of that distance. Within 2304 texels this stays below
+ * 1/64 of a texel (docs/VERIFICATION.md). Beyond 10^270 an orbit can take seconds. There,
+ * a moving picture makes do with twice the distance.
+ */
+export function reach(level: number, moving = false): number {
+  return moving && level > 900 ? 4608 : 2304;
+}
 
 export class References {
   private readonly list: GpuReference[] = [];
@@ -38,15 +48,17 @@ export class References {
   /**
    * Best orbit for a square region at the given level.
    * @param radius half the edge of the region, in texels
+   * @param moving the camera is moving, which excuses a greater distance at great depth
    * @param pending also consider orbits without any data yet
    */
-  pick(p: CPoint, level: number, radius: number, pending = false): GpuReference | null {
+  pick(p: CPoint, level: number, radius: number, moving = false, pending = false): GpuReference | null {
+    const limit = reach(level, moving);
     let best: GpuReference | null = null;
     let bestScore = Infinity;
     for (const r of this.list) {
       if (r.prec < level + 40 || (!pending && r.length < 2)) continue;
       const offset = offsetLog2(p, r.center) + level;
-      if (offset > 14 || 2 ** offset + radius > REACH) continue;
+      if (offset > 14 || 2 ** offset + radius > limit) continue;
       // A periodic orbit never runs out, an escaping one does; then closer is better.
       const score = (r.period > 0 ? 0 : r.end === 'escaped' ? 6 : 3) + Math.max(0, offset - 7) * 0.5;
       if (score < bestScore) {
@@ -55,6 +67,20 @@ export class References {
       }
     }
     return best;
+  }
+
+  /** A name for the cell a point lies in. It need not be unique in the whole plane. */
+  cell(p: CPoint, level: number): string {
+    const { re, im } = crescale(p, level);
+    return `${level}/${BigInt.asUintN(32, re >> CELL)}/${BigInt.asUintN(32, im >> CELL)}`;
+  }
+
+  /** Get an orbit under way for a tile that has none, and for all others in its cell. */
+  cover(p: CPoint, level: number, radius: number, moving: boolean): void {
+    if (this.pick(p, level, radius, moving, true)) return;
+    const { re, im } = crescale(p, level);
+    const middle = (v: bigint): bigint => ((v >> CELL) << CELL) + (1n << (CELL - 1n));
+    this.request({ re: middle(re), im: middle(im), prec: level }, level + 64, 0, 4096);
   }
 
   /** Make sure the orbit of a nucleus is loaded or on its way, and keep it from being evicted. */
