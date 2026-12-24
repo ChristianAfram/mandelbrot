@@ -16,18 +16,22 @@ A pixel's value is how many iterations of z² + c it takes to escape, as a fract
 
 ## How far off the values are
 
-The graphics card calculates with 24 significant bits. That moves every point a little, by a few millionths of its distance from the reference orbit. Close to the boundary, even such a tiny move changes the iteration count noticeably.
+The graphics card calculates with 24 significant bits. That moves every point a little, by up to a few millionths of its distance from the reference orbit. Close to the boundary, even such a tiny move changes the iteration count noticeably. So no tile may use an orbit more than 2,304 samples away. If there is none that near, the tile waits until one has been computed. There is one exception: while the camera moves deeper than 10^270, where an orbit can take seconds, twice that distance will do.
 
-| Place | Window | Pixels judged | Wrong | 99 % are off by less than | Largest shift |
-|---|---|---|---|---|---|
-| Lightning, 10^8 | 1440x900 | 1,289 | 0 | 0.0024 pixels | 0.0038 pixels |
-| Satellite, 10^10 | 1440x900 | 1,225 | 0 | 0.0018 pixels | 0.0027 pixels |
-| Satellite, 10^10 | 3840x2160 | 2,131 | 0 | 0.0040 pixels | 0.0073 pixels |
-| Satellite, 10^10, dragged four screens to the side, draft quality | 1440x900 | 1,472 | 0 | 0.0050 pixels | 0.0082 pixels |
+An emulation of the arithmetic shows why this limit is where it is. It compared pixels at the first 23 places of the atlas, from 10^2 to 10^218, at a given distance from their orbit:
 
-These two are the least exact of the first 18 places of the atlas, from 10^2 to 10^51, where about 1,000 pixels each were compared.
+| Distance from the orbit | Pixels | 99 % are off by less than | Largest shift | Places with a pixel beyond 1/64 pixel |
+|---|---|---|---|---|
+| 2,304 samples | 30,608 | 0.007 pixels | 0.014 pixels | 0 of 23 |
+| 4,608 samples | 29,563 | 0.023 pixels | 0.17 pixels | 5 of 23, all between 10^8 and 10^45 |
 
-**Known weakness.** The shift grows with the distance from the reference orbit, and one orbit serves points up to 8,192 samples away. A picture can reach that far out after long drags to the side, and at times while zooming in by hand. An emulation of the arithmetic shows that the limit of 1/64 pixel is then exceeded in places. At Satellite, more than one pixel in ten was off by 0.02 pixels or more, and a single one by 0.4. The eye does not see that, but the check in the app may report such a pixel as wrong. The remedy is to start a new orbit earlier wherever orbits are cheap.
+The limit used to be 8,192 samples, and that was too much. After pulling the picture at Satellite (10^10) to the side three times, 2 of 1,349 pixels were off by more than 1/64 pixel. The same test today:
+
+| Pulled aside by 3,150 pixels | Farthest orbit | Pixels judged | Wrong | Largest shift |
+|---|---|---|---|---|
+| Satellite, before | 6,805 samples | 1,349 | 2 | 0.0172 pixels |
+| Satellite, now | 1,765 samples | 1,361 | 0 | 0.0032 pixels |
+| Lightning, now | 1,598 samples | 1,395 | 0 | 0.0025 pixels |
 
 An earlier version of this page asked for agreement within 0.05 iterations. That was the wrong measure: at Lightning, 1 to 3 % of the pixels miss it, all of them next to the boundary, although none is off by more than 1/200 pixel. The tables below were made with that older rule, and their samples passed it.
 
